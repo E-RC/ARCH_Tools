@@ -4,6 +4,9 @@
 Los modulos de `archi_update` (en `lib/`) hacen el trabajo; este archivo solo
 muestra los mensajes. Requiere pyRevit 7.0.0 o superior (API de actualizacion
 de extensiones de terceros).
+
+Es un smartbutton: al cargar pyRevit, `__selfinit__` pone el icono rojo si hay
+una version publicada mas nueva (ver `archi_update.notice`), sin frenar la carga.
 """
 
 import os
@@ -140,4 +143,86 @@ def main():
         _show(u"No se pudo completar la comprobación: {0}".format(_first_line(ex)))
 
 
-main()
+# --- Aviso en el icono (corre al cargar pyRevit, no al hacer clic) ---
+
+UPDATE_ICON = "icon_update.png"
+CACHE_FILE = "update_check.json"
+HTTP_TIMEOUT_MS = 3000
+
+
+def _fetch_latest_tag():
+    """Mayor tag semver publicado en GitHub, o None. Corre fuera del hilo de la interfaz."""
+    from System.IO import StreamReader
+    from System.Net import HttpWebRequest, SecurityProtocolType, ServicePointManager
+    from archi_update.notice import TAGS_URL, latest_from_tags_json
+
+    ServicePointManager.SecurityProtocol = (
+        ServicePointManager.SecurityProtocol | SecurityProtocolType.Tls12)
+    request = HttpWebRequest.Create(TAGS_URL)
+    request.Timeout = HTTP_TIMEOUT_MS
+    request.ReadWriteTimeout = HTTP_TIMEOUT_MS
+    request.UserAgent = "Archi_Tools-updater"  # GitHub rechaza pedidos sin User-Agent
+    request.Accept = "application/vnd.github+json"
+    response = request.GetResponse()
+    try:
+        return latest_from_tags_json(StreamReader(response.GetResponseStream()).ReadToEnd())
+    finally:
+        response.Close()
+
+
+def _start_update_notice(script_cmp, ui_button_cmp):
+    """Pinta el icono de aviso desde la cache y, si esta vencida, consulta GitHub en otro hilo."""
+    if identity.is_lab():
+        return
+    import threading
+    import time
+
+    from System import Action
+    from System.Windows.Threading import Dispatcher
+    from pyrevit.coreutils import ribbon
+    from archi_common.paths import user_data_path
+    from archi_update.notice import has_newer, is_fresh, read_cache, write_cache
+    from archi_update.repo import find_extension_root
+    from archi_update.versioning import read_installed_version
+
+    icon = script_cmp.get_bundle_file(UPDATE_ICON)
+    installed = read_installed_version(find_extension_root(os.path.dirname(icon)))
+    cache_path = user_data_path(CACHE_FILE)
+    cache = read_cache(cache_path)
+
+    def mark():
+        ui_button_cmp.set_icon(icon, icon_size=ribbon.ICON_LARGE)
+
+    if cache is not None and has_newer(installed, cache["latest"]):
+        mark()
+    if is_fresh(cache, time.time()):
+        return
+
+    ui = Dispatcher.CurrentDispatcher  # la cinta solo se toca desde este hilo
+
+    def check():
+        try:
+            latest = _fetch_latest_tag()
+            if latest is None:
+                return
+            write_cache(cache_path, latest, time.time())
+            if has_newer(installed, latest):
+                ui.BeginInvoke(Action(mark))
+        except Exception:
+            pass  # sin red, GitHub caido o boton ya recargado: queda el ultimo estado
+
+    worker = threading.Thread(target=check)
+    worker.daemon = True  # no retiene el cierre de Revit
+    worker.start()
+
+
+def __selfinit__(script_cmp, ui_button_cmp, __rvt__):
+    try:
+        _start_update_notice(script_cmp, ui_button_cmp)
+    except Exception:
+        pass  # el aviso es un extra: nunca desactiva el boton
+    return True
+
+
+if __name__ == "__main__":
+    main()

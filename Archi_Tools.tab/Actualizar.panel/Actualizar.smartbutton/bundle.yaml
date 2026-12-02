@@ -2,7 +2,8 @@ title: "Actualizar"
 tooltip: |
   Busca en GitHub una versión nueva de Archi_Tools y la instala. Siempre te
   pregunta antes de actualizar, mostrándote la versión que tienes y los
-  cambios que trae.
+  cambios que trae. El ícono se pone rojo, con un punto rojo, cuando hay
+  una versión nueva publicada.
 
   Instrucciones:
   1. Clic: consulta GitHub (necesita conexión a internet).
