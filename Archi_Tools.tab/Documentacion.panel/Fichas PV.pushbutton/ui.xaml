@@ -1,0 +1,167 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Fichas de puertas y ventanas" Width="940" Height="860" MinWidth="700" MinHeight="680"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
+        Background="#F5F5F4" TextElement.Foreground="#333333"
+        FontFamily="Lato, Helvetica Neue, Calibri Light, sans-serif" FontSize="12">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Accent" Color="#B26E63"/>
+        <SolidColorBrush x:Key="AccentHover" Color="#9A5E54"/>
+        <SolidColorBrush x:Key="Outline" Color="#C7C5CD"/>
+        <SolidColorBrush x:Key="Muted" Color="#A1A1A0"/>
+        <SolidColorBrush x:Key="Card" Color="#FFFFF9"/>
+        <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#333333"/></Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource Card}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Outline}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{StaticResource Card}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Outline}"/>
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <Style x:Key="Primary" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource Accent}"/>
+            <Setter Property="Foreground" Value="#FFFFF9"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="22,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource AccentHover}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Secondary" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource Card}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Outline}"/>
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="False">
+            <TextBlock Text="GENERAR FICHAS DE" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <CheckBox x:Name="doors_chk" Content="Puertas" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,0"
+                      Checked="category_changed" Unchecked="category_changed"/>
+            <CheckBox x:Name="windows_chk" Content="Ventanas" IsChecked="True" VerticalAlignment="Center"
+                      Checked="category_changed" Unchecked="category_changed"/>
+            <Button Content="Desmarcar todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right"
+                    Click="none_click"/>
+            <Button Content="Marcar todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right"
+                    Margin="0,0,8,0" Click="all_click"/>
+            <TextBlock Text="Ctrl o Shift para elegir varias filas; un clic en su casilla o Espacio las cambia todas."
+                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,12,0"/>
+        </DockPanel>
+        <DataGrid x:Name="type_grid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E4E3E8"
+                  Background="{StaticResource Card}" BorderBrush="{StaticResource Outline}" RowBackground="{StaticResource Card}"
+                  AlternatingRowBackground="#FAFAF6" SelectionMode="Extended" SelectionUnit="FullRow"
+                  PreviewKeyDown="grid_key" SelectionChanged="grid_selection"
+                  PreviewMouseLeftButtonDown="grid_click">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="Incluir" Binding="{Binding Include, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+                <DataGridTextColumn Header="Type Mark" Binding="{Binding Tag}" IsReadOnly="True" Width="70">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Repeated}" Value="True">
+                                    <Setter Property="Foreground" Value="#B26E63"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Tipo" Binding="{Binding TypeName}" IsReadOnly="True" Width="*"/>
+                <DataGridTextColumn Header="Familia" Binding="{Binding FamilyName}" IsReadOnly="True" Width="*"/>
+                <DataGridTextColumn Header="Categoría" Binding="{Binding Category}" IsReadOnly="True" Width="80"/>
+                <DataGridTextColumn Header="Cantidad" Binding="{Binding Count}" IsReadOnly="True" Width="70"/>
+                <DataGridTextColumn Header="Editado" Binding="{Binding Edited}" IsReadOnly="True" Width="60"/>
+                <DataGridTextColumn Header="En leyenda" Binding="{Binding InLegend}" IsReadOnly="True" Width="*"/>
+                <DataGridCheckBoxColumn Header="Planta" Binding="{Binding Plan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock x:Name="spec_lbl" Text="ESPECIFICACIÓN DEL TIPO SELECCIONADO" Style="{StaticResource Label}"/>
+            <DockPanel Margin="0,0,0,6">
+                <TextBlock Text="Nombre" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="des_txt" Height="28"
+                         Text="{Binding SelectedItem.Des, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
+            </DockPanel>
+            <DockPanel>
+                <TextBlock Text="Especificaciones" Width="110" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                <TextBox x:Name="mln_txt" Height="96" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                         Text="{Binding SelectedItem.Mln, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
+            </DockPanel>
+            <TextBlock x:Name="warn_txt" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="PUERTAS" Style="{StaticResource Label}"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="VENTANAS" Style="{StaticResource Label}"/>
+            <DockPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,6">
+                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="door_scale_txt" Text="20" Height="28"/>
+            </DockPanel>
+            <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,6">
+                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="win_scale_txt" Text="25" Height="28"/>
+            </DockPanel>
+            <DockPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,6">
+                <TextBlock Text="Leyenda destino" Width="110" VerticalAlignment="Center"/>
+                <ComboBox x:Name="door_dest_cb" Height="28" SelectionChanged="dest_changed"/>
+            </DockPanel>
+            <DockPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,6">
+                <TextBlock Text="Leyenda destino" Width="110" VerticalAlignment="Center"/>
+                <ComboBox x:Name="win_dest_cb" Height="28" SelectionChanged="dest_changed"/>
+            </DockPanel>
+            <DockPanel Grid.Row="3" Grid.Column="0">
+                <TextBlock Text="Nombre si es nueva" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="door_name_txt" Text="DETALLE PUERTAS" Height="28"/>
+            </DockPanel>
+            <DockPanel Grid.Row="3" Grid.Column="2">
+                <TextBlock Text="Nombre si es nueva" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="win_name_txt" Text="DETALLE VENTANAS" Height="28"/>
+            </DockPanel>
+        </Grid>
+
+        <DockPanel Grid.Row="4" Margin="0,14,0,0" LastChildFill="False">
+            <TextBlock Text="Los tipos que ya tienen ficha se actualizan en su leyenda; los nuevos van a la leyenda destino."
+                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+            <Button Content="Generar fichas" Style="{StaticResource Primary}" DockPanel.Dock="Right" Click="ok_click"/>
+            <Button Content="Cancelar" Style="{StaticResource Secondary}" DockPanel.Dock="Right" Margin="0,0,8,0" Click="cancel_click"/>
+        </DockPanel>
+    </Grid>
+</Window>

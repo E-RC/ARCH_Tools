@@ -1,0 +1,13 @@
+title: "Fichas PV\n(beta)"
+author: "Archiplan-ER"
+tooltip: |
+  (Beta: en prueba, se agradecen comentarios.) Genera las fichas de detalle de puertas y ventanas en leyendas: una ficha por tipo con planta opcional, elevación, cotas (total, paños, antepecho y 95 cm), código y especificaciones. No crea láminas.
+
+  Instrucciones:
+  1. Completa en los tipos el Type Mark (código) y, si tu proyecto los tiene, los parámetros compartidos ARCH_Especificacion_DES (nombre) y ARCH_Especificacion_MLN (especificaciones).
+  2. Ejecuta el comando. Marca o desmarca tipos (con Ctrl o Shift eliges varios), marca "Planta" donde la necesites y, si quieres, edita el nombre y las especificaciones del tipo elegido: se guardan en el tipo.
+  3. Elige la leyenda destino de puertas y de ventanas: una nueva (con nombre y escala) o una existente, incluso hecha a mano. Al elegir una existente se marcan los tipos que ya muestra.
+  4. Pulsa Generar fichas. Las fichas existentes se actualizan y todas se reacomodan en filas por Type Mark con el NPT alineado; lo que agregaste a mano en la leyenda no se mueve.
+  5. Ubica las leyendas en tus láminas.
+
+  Resultado esperado: leyendas con sus fichas en filas y un resumen con avisos. Las ventanas con antepecho bajo 95 cm llevan la línea de 95 y la nota de resistencia a sobrecarga.
