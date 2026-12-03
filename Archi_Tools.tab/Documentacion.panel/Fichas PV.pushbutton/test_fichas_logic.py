@@ -131,6 +131,17 @@ def test_planta_recordada_por_tipo_y_modelo():
     assert other["plan"] is False
 
 
+def test_marca_de_95_por_defecto_y_recordada():
+    v, p = r("windows", u"V1"), r("doors", u"P1")
+    v["min_sill_cm"] = 40.0
+    L.apply_plan_memory([v, p], {}, u"m", "load", L.needs_load_note)
+    assert v["load"] is True and p["load"] is False
+    v["load"], p["load"] = False, True
+    mem = L.remember_plan([v, p], {}, u"m", "load")
+    L.apply_plan_memory([v, p], mem, u"m", "load", L.needs_load_note)
+    assert v["load"] is False and p["load"] is True and "plan" not in mem[u"m"]
+
+
 def test_recordar_no_muta_la_memoria_original():
     mem = {u"m": {u"x": False}}
     pv = r("windows", u"PV1")

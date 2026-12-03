@@ -405,7 +405,7 @@ def build_ficha(doc, seed, legend, row, existing=None, origin=(0.0, 0.0)):
 
     # A la izquierda, de adentro hacia afuera: cadena (antepecho, tramos bajo y sobre 95), alto total si la cadena
     # tiene tramos, y 95 desde el NPT
-    load = L.needs_load_note(row)
+    load = row.get("load", L.needs_load_note(row))  # el usuario la marca o desmarca por tipo en la ventana
     floor = hline(npt) if sill or load else None
     chain = ([floor] if sill else []) + [bottom]
     if load:  # aviso de sobrecarga: linea roja a 95 cm del NPT y la nota justo bajo ella (referente V40/V41)

@@ -131,19 +131,19 @@ def spec_changed(row):
     return (row["des"], row["mln"]) != (row.get("des0", row["des"]), row.get("mln0", row["mln"]))
 
 
-def apply_plan_memory(rows, memory, model_key):
-    """Pone row['plan'] desde la memoria del modelo o, si no hay, segun la categoria (puertas si, ventanas no)."""
+def apply_plan_memory(rows, memory, model_key, key="plan", default=lambda x: x["category"] == "doors"):
+    """Pone row[key] desde la memoria del modelo o, si no hay, segun default (planta: puertas si, ventanas no)."""
     mine = memory.get(model_key, {})
     for x in rows:
-        x["plan"] = bool(mine.get(x["uid"], x["category"] == "doors"))
+        x[key] = bool(mine.get(x["uid"], default(x)))
 
 
-def remember_plan(rows, memory, model_key):
-    """Memoria nueva con la marca de planta de estas filas; no muta la original."""
+def remember_plan(rows, memory, model_key, key="plan"):
+    """Memoria nueva con la marca row[key] de estas filas; no muta la original."""
     new = dict((k, dict(v)) for k, v in memory.items())
     mine = new.setdefault(model_key, {})
     for x in rows:
-        mine[x["uid"]] = bool(x["plan"])
+        mine[x["uid"]] = bool(x[key])
     return new
 
 

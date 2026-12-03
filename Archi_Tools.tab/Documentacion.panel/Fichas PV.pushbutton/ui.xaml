@@ -62,30 +62,59 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,6" LastChildFill="False">
-            <TextBlock Text="GENERAR FICHAS DE" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-            <CheckBox x:Name="doors_chk" Content="Puertas" IsChecked="True" VerticalAlignment="Center" Margin="0,0,16,0"
+            <TextBlock Text="1. ELIGE LOS TIPOS" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <CheckBox x:Name="doors_chk" Content="Puertas" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
                       Checked="category_changed" Unchecked="category_changed"/>
-            <CheckBox x:Name="windows_chk" Content="Ventanas" IsChecked="True" VerticalAlignment="Center"
+            <CheckBox x:Name="windows_chk" Content="Ventanas" IsChecked="True" VerticalAlignment="Center" Margin="0,0,20,0"
                       Checked="category_changed" Unchecked="category_changed"/>
-            <Button Content="Desmarcar todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right"
-                    Click="none_click"/>
-            <Button Content="Marcar todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right"
-                    Margin="0,0,8,0" Click="all_click"/>
-            <TextBlock Text="Ctrl o Shift para elegir varias filas; un clic en su casilla o Espacio las cambia todas."
-                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="0,0,12,0"/>
+            <TextBlock Text="Buscar" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="search_txt" Width="180" Height="28" TextChanged="search_changed"
+                     ToolTip="Filtra por Type Mark, tipo o familia"/>
+            <Button Content="Quitar todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right" Click="none_click"
+                    ToolTip="Desmarca Incluir en todas las filas que se ven"/>
+            <Button Content="Incluir todos" Style="{StaticResource Secondary}" DockPanel.Dock="Right" Margin="0,0,8,0"
+                    Click="all_click" ToolTip="Marca Incluir en todas las filas que se ven"/>
         </DockPanel>
         <DataGrid x:Name="type_grid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E4E3E8"
                   Background="{StaticResource Card}" BorderBrush="{StaticResource Outline}" RowBackground="{StaticResource Card}"
-                  AlternatingRowBackground="#FAFAF6" SelectionMode="Extended" SelectionUnit="FullRow"
+                  AlternatingRowBackground="#FAFAF6" SelectionMode="Extended" SelectionUnit="FullRow" IsSynchronizedWithCurrentItem="False"
+                  VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                   PreviewKeyDown="grid_key" SelectionChanged="grid_selection"
                   PreviewMouseLeftButtonDown="grid_click">
+            <DataGrid.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Margin="6,8,0,4" FontWeight="SemiBold" Foreground="#B26E63">
+                                <Run Text="{Binding Name, Mode=OneWay}"/>
+                                <Run Text="{Binding ItemCount, Mode=OneWay, StringFormat=({0})}"/>
+                            </TextBlock>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </DataGrid.GroupStyle>
             <DataGrid.Columns>
-                <DataGridCheckBoxColumn Header="Incluir" Binding="{Binding Include, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                <DataGridTextColumn Header="Type Mark" Binding="{Binding Tag}" IsReadOnly="True" Width="70">
+                <DataGridCheckBoxColumn Header="Incluir" Binding="{Binding Include, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="55">
+                    <DataGridCheckBoxColumn.HeaderStyle>
+                        <Style TargetType="DataGridColumnHeader"><Setter Property="ToolTip" Value="Genera o actualiza la ficha de este tipo"/></Style>
+                    </DataGridCheckBoxColumn.HeaderStyle>
+                </DataGridCheckBoxColumn>
+                <DataGridCheckBoxColumn Header="Planta" Binding="{Binding Plan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="55">
+                    <DataGridCheckBoxColumn.HeaderStyle>
+                        <Style TargetType="DataGridColumnHeader"><Setter Property="ToolTip" Value="Agrega la planta sobre la elevación"/></Style>
+                    </DataGridCheckBoxColumn.HeaderStyle>
+                </DataGridCheckBoxColumn>
+                <DataGridCheckBoxColumn Header="Nota 95" Binding="{Binding Load, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="60">
+                    <DataGridCheckBoxColumn.HeaderStyle>
+                        <Style TargetType="DataGridColumnHeader"><Setter Property="ToolTip" Value="Línea roja, cota y nota de sobrecarga a 95 cm del NPT. Viene marcada en ventanas con antepecho bajo 95 cm"/></Style>
+                    </DataGridCheckBoxColumn.HeaderStyle>
+                </DataGridCheckBoxColumn>
+                <DataGridTextColumn Header="Type Mark" Binding="{Binding Tag}" IsReadOnly="True" Width="75">
                     <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock">
                             <Style.Triggers>
@@ -97,55 +126,60 @@
                         </Style>
                     </DataGridTextColumn.ElementStyle>
                 </DataGridTextColumn>
-                <DataGridTextColumn Header="Tipo" Binding="{Binding TypeName}" IsReadOnly="True" Width="*"/>
-                <DataGridTextColumn Header="Familia" Binding="{Binding FamilyName}" IsReadOnly="True" Width="*"/>
-                <DataGridTextColumn Header="Categoría" Binding="{Binding Category}" IsReadOnly="True" Width="80"/>
-                <DataGridTextColumn Header="Cantidad" Binding="{Binding Count}" IsReadOnly="True" Width="70"/>
-                <DataGridTextColumn Header="Editado" Binding="{Binding Edited}" IsReadOnly="True" Width="60"/>
-                <DataGridTextColumn Header="En leyenda" Binding="{Binding InLegend}" IsReadOnly="True" Width="*"/>
-                <DataGridCheckBoxColumn Header="Planta" Binding="{Binding Plan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
+                <DataGridTextColumn Header="Tipo" Binding="{Binding TypeName}" IsReadOnly="True" Width="*" MinWidth="170"/>
+                <DataGridTextColumn Header="Familia" Binding="{Binding FamilyName}" IsReadOnly="True" Width="*" MinWidth="170"/>
+                <DataGridTextColumn Header="Cant." Binding="{Binding Count}" IsReadOnly="True" Width="45"/>
+                <DataGridTextColumn Header="Editado" Binding="{Binding Edited}" IsReadOnly="True" Width="55"/>
+                <DataGridTextColumn Header="En leyenda" Binding="{Binding InLegend}" IsReadOnly="True" Width="120"/>
             </DataGrid.Columns>
         </DataGrid>
-        <StackPanel Grid.Row="2" Margin="0,10,0,0">
-            <TextBlock x:Name="spec_lbl" Text="ESPECIFICACIÓN DEL TIPO SELECCIONADO" Style="{StaticResource Label}"/>
-            <DockPanel Margin="0,0,0,6">
-                <TextBlock Text="Nombre" Width="110" VerticalAlignment="Center"/>
-                <TextBox x:Name="des_txt" Height="28"
-                         Text="{Binding SelectedItem.Des, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
-            </DockPanel>
-            <DockPanel>
-                <TextBlock Text="Especificaciones" Width="110" VerticalAlignment="Top" Margin="0,4,0,0"/>
-                <TextBox x:Name="mln_txt" Height="96" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
-                         Text="{Binding SelectedItem.Mln, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
-            </DockPanel>
+        <TextBlock Grid.Row="2" Margin="0,4,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                   Text="Ctrl o Shift eligen varias filas; un clic en una casilla o la tecla Espacio las cambia todas. Pasa el mouse sobre los títulos de columna para ver qué hacen."/>
+
+        <StackPanel Grid.Row="3" Margin="0,12,0,0">
+            <TextBlock Text="2. ESPECIFICACIÓN DEL TIPO (OPCIONAL)" Style="{StaticResource Label}"/>
+            <TextBlock x:Name="spec_hint" Foreground="{StaticResource Muted}"
+                       Text="Elige un solo tipo en la tabla para editar su nombre y especificaciones; se guardan en el tipo."/>
+            <StackPanel x:Name="spec_box">
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock Text="Nombre" Width="110" VerticalAlignment="Center"/>
+                    <TextBox x:Name="des_txt" Height="28"
+                             Text="{Binding SelectedItem.Des, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
+                </DockPanel>
+                <DockPanel>
+                    <TextBlock Text="Especificaciones" Width="110" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                    <TextBox x:Name="mln_txt" Height="96" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                             Text="{Binding SelectedItem.Mln, ElementName=type_grid, UpdateSourceTrigger=PropertyChanged}"/>
+                </DockPanel>
+            </StackPanel>
             <TextBlock x:Name="warn_txt" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
 
-        <Grid Grid.Row="3" Margin="0,12,0,0">
+        <Grid Grid.Row="4" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="PUERTAS" Style="{StaticResource Label}"/>
-            <TextBlock Grid.Row="0" Grid.Column="2" Text="VENTANAS" Style="{StaticResource Label}"/>
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="3. DÓNDE VAN · PUERTAS" Style="{StaticResource Label}"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="3. DÓNDE VAN · VENTANAS" Style="{StaticResource Label}"/>
             <DockPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,6">
-                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
-                <TextBox x:Name="door_scale_txt" Text="20" Height="28"/>
-            </DockPanel>
-            <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,6">
-                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
-                <TextBox x:Name="win_scale_txt" Text="25" Height="28"/>
-            </DockPanel>
-            <DockPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,6">
                 <TextBlock Text="Leyenda destino" Width="110" VerticalAlignment="Center"/>
                 <ComboBox x:Name="door_dest_cb" Height="28" SelectionChanged="dest_changed"/>
             </DockPanel>
-            <DockPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,6">
+            <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,6">
                 <TextBlock Text="Leyenda destino" Width="110" VerticalAlignment="Center"/>
                 <ComboBox x:Name="win_dest_cb" Height="28" SelectionChanged="dest_changed"/>
+            </DockPanel>
+            <DockPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,6">
+                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="door_scale_txt" Text="20" Height="28"/>
+            </DockPanel>
+            <DockPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,6">
+                <TextBlock Text="Escala 1:" Width="110" VerticalAlignment="Center"/>
+                <TextBox x:Name="win_scale_txt" Text="25" Height="28"/>
             </DockPanel>
             <DockPanel Grid.Row="3" Grid.Column="0">
                 <TextBlock Text="Nombre si es nueva" Width="110" VerticalAlignment="Center"/>
@@ -155,12 +189,14 @@
                 <TextBlock Text="Nombre si es nueva" Width="110" VerticalAlignment="Center"/>
                 <TextBox x:Name="win_name_txt" Text="DETALLE VENTANAS" Height="28"/>
             </DockPanel>
+            <TextBlock x:Name="door_note" Grid.Row="4" Grid.Column="0" Margin="110,4,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="win_note" Grid.Row="4" Grid.Column="2" Margin="110,4,0,0" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
         </Grid>
 
-        <DockPanel Grid.Row="4" Margin="0,14,0,0" LastChildFill="False">
+        <DockPanel Grid.Row="5" Margin="0,14,0,0" LastChildFill="False">
             <TextBlock Text="Los tipos que ya tienen ficha se actualizan en su leyenda; los nuevos van a la leyenda destino."
                        Foreground="{StaticResource Muted}" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-            <Button Content="Generar fichas" Style="{StaticResource Primary}" DockPanel.Dock="Right" Click="ok_click"/>
+            <Button x:Name="ok_btn" Content="Generar fichas" Style="{StaticResource Primary}" DockPanel.Dock="Right" Click="ok_click"/>
             <Button Content="Cancelar" Style="{StaticResource Secondary}" DockPanel.Dock="Right" Margin="0,0,8,0" Click="cancel_click"/>
         </DockPanel>
     </Grid>

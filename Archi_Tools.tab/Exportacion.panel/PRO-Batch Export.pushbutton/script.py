@@ -75,7 +75,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         # Load sheets from the project
         self.all_sheets = self.get_project_sheets()
         if not self.all_sheets:
-            forms.alert("No se encontraron láminas (ViewSheet) válidas en el proyecto.", exitscript=True)
+            forms.alert(u"No se encontraron láminas (ViewSheet) válidas en el proyecto.", exitscript=True)
             
         self.all_sheet_rows = []
         for s in self.all_sheets:
@@ -460,7 +460,7 @@ class PROBatchExportWindow(forms.WPFWindow):
     def update_live_preview(self):
         """Updates the live preview text and custom filenames in the grid."""
         if not self.all_sheet_rows:
-            self.naming_preview_txt.Text = "No hay láminas en el modelo."
+            self.naming_preview_txt.Text = u"No hay láminas en el modelo."
             return
             
         pattern = self.naming_pattern_txt.Text or ""
@@ -571,7 +571,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         # Determine which list is active
         selected = None
         tab_header = self.param_tabs.SelectedItem.Header if self.param_tabs.SelectedItem else ""
-        if tab_header == "Lámina":
+        if tab_header == u"Lámina":
             selected = self.sheet_params_lb.SelectedItem
         elif tab_header == "Vista":
             selected = self.view_params_lb.SelectedItem
@@ -711,7 +711,7 @@ class PROBatchExportWindow(forms.WPFWindow):
             # Clean the name for Windows file system
             profile_name = self.clean_filename(profile_name)
             if not profile_name:
-                forms.alert("Nombre de perfil inválido.")
+                forms.alert(u"Nombre de perfil inválido.")
                 return
 
             # A typed name that already exists overwrites only after confirmation
@@ -767,7 +767,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                     self.profiles_cb.SelectedItem = item
                     break
                     
-            forms.toast(title="Perfil Guardado", message="El perfil '{}' se guardó correctamente.".format(profile_name))
+            forms.toast(title="Perfil Guardado", message=u"El perfil '{}' se guardó correctamente.".format(profile_name))
         except Exception as e:
             forms.alert("Error al guardar el perfil:\n{}".format(e))
 
@@ -780,7 +780,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         file_path = os.path.join(self.profiles_dir, profile_name + ".json")
         
         if os.path.exists(file_path):
-            res = forms.alert("¿Está seguro que desea eliminar el perfil '{}'?".format(profile_name), yes=True, no=True)
+            res = forms.alert(u"¿Está seguro que desea eliminar el perfil '{}'?".format(profile_name), yes=True, no=True)
             if res:
                 try:
                     os.remove(file_path)
@@ -798,7 +798,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         
         dialog = SaveFileDialog()
         dialog.Filter = "XML files (*.xml)|*.xml|All files (*.*)|*.*"
-        dialog.Title = "Exportar Configuración a XML"
+        dialog.Title = u"Exportar Configuración a XML"
         dialog.FileName = "PROBatchExport_Config.xml"
         
         if dialog.ShowDialog() == DialogResult.OK:
@@ -845,7 +845,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                     
                 xml_doc.Save(file_path)
                     
-                forms.toast(title="Configuración Exportada", message="La configuración se exportó correctamente a XML.")
+                forms.toast(title=u"Configuración Exportada", message=u"La configuración se exportó correctamente a XML.")
             except Exception as e:
                 forms.alert("Error al exportar a XML:\n{}".format(e))
 
@@ -858,7 +858,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         
         dialog = OpenFileDialog()
         dialog.Filter = "XML files (*.xml)|*.xml|All files (*.*)|*.*"
-        dialog.Title = "Importar Configuración desde XML"
+        dialog.Title = u"Importar Configuración desde XML"
         
         if dialog.ShowDialog() == DialogResult.OK:
             file_path = dialog.FileName
@@ -914,7 +914,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                             break
                             
                 self.update_live_preview()
-                forms.toast(title="Configuración Importada", message="La configuración se importó correctamente desde XML.")
+                forms.toast(title=u"Configuración Importada", message=u"La configuración se importó correctamente desde XML.")
             except Exception as e:
                 forms.alert("Error al importar desde XML:\n{}".format(e))
 
@@ -927,17 +927,17 @@ class PROBatchExportWindow(forms.WPFWindow):
         # 1. Validation of selections
         selected_rows = [row for row in self.all_sheet_rows if row.IsSelected]
         if not selected_rows:
-            forms.alert("No ha seleccionado ninguna lámina para exportar.", exitscript=False)
+            forms.alert(u"No ha seleccionado ninguna lámina para exportar.", exitscript=False)
             return
             
         dest_folder = self.folder_path_txt.Text
         if not dest_folder or not os.path.exists(dest_folder):
-            forms.alert("Por favor, seleccione una carpeta de destino válida.", exitscript=False)
+            forms.alert(u"Por favor, seleccione una carpeta de destino válida.", exitscript=False)
             return
             
         pattern = self.naming_pattern_txt.Text
         if not pattern:
-            forms.alert("Por favor, defina un patrón de nomenclatura para los archivos.", exitscript=False)
+            forms.alert(u"Por favor, defina un patrón de nomenclatura para los archivos.", exitscript=False)
             return
             
         # Validate selections based on formats checked
@@ -949,7 +949,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         if is_dwg:
             dwg_setting = self.dwg_settings_cb.SelectedItem
             if not dwg_setting:
-                forms.alert("Por favor, seleccione una configuración de exportación DWG.", exitscript=False)
+                forms.alert(u"Por favor, seleccione una configuración de exportación DWG.", exitscript=False)
                 return
                 
         # Show embedded progress bar
@@ -987,7 +987,7 @@ class PROBatchExportWindow(forms.WPFWindow):
         with DB.TransactionGroup(doc, "PRO-Batch Export"):
             if True:
                 current_op = 0
-                update_pb("Iniciando Exportación...", 0, total_ops)
+                update_pb(u"Iniciando Exportación...", 0, total_ops)
                 
                 # --- PDF EXPORT ---
                 if is_pdf:
@@ -1083,7 +1083,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                                 success_count += 1
                             except Exception as e:
                                 error_count += 1
-                                print("Error exportando PDF para la lámina {}:\n{}".format(sheet.SheetNumber, e))
+                                print(u"Error exportando PDF para la lámina {}:\n{}".format(sheet.SheetNumber, e))
                             current_op += 1
                             
                 # --- DWG EXPORT ---
@@ -1110,19 +1110,19 @@ class PROBatchExportWindow(forms.WPFWindow):
                             success_count += 1
                         except Exception as e:
                             error_count += 1
-                            print("Error exportando DWG para la lámina {}:\n{}".format(sheet.SheetNumber, e))
+                            print(u"Error exportando DWG para la lámina {}:\n{}".format(sheet.SheetNumber, e))
                         current_op += 1
                         
         # Display completion feedback
         if success_count > 0:
             forms.toast(
                 title="PRO-Batch Export",
-                message="Se completó la exportación. {} archivo(s) creados en:\n{}".format(success_count, dest_folder)
+                message=u"Se completó la exportación. {} archivo(s) creados en:\n{}".format(success_count, dest_folder)
             )
             if error_count > 0:
-                forms.alert("La exportación finalizó con {} error(es). Revise la consola de pyRevit para más detalles.".format(error_count))
+                forms.alert(u"La exportación finalizó con {} error(es). Revise la consola de pyRevit para más detalles.".format(error_count))
         else:
-            forms.alert("No se pudo exportar ningún archivo. Revise los errores en la consola de pyRevit.")
+            forms.alert(u"No se pudo exportar ningún archivo. Revise los errores en la consola de pyRevit.")
             
         # Revert UI state instead of closing
         self.progress_panel.Visibility = System.Windows.Visibility.Collapsed

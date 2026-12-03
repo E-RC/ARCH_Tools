@@ -9,7 +9,11 @@ owner y legend_build.
 import clr
 clr.AddReference("PresentationFramework")  # sin esto, en un motor limpio no existe System.Windows.Controls
 clr.AddReference("PresentationCore")
+from System import Predicate
+from System.Collections.Generic import List
+from System.Windows import Visibility
 from System.Windows.Controls import DataGridCell, DataGridEditingUnit
+from System.Windows.Data import ListCollectionView, PropertyGroupDescription
 from System.Windows.Media import VisualTreeHelper
 from pyrevit import revit, DB, forms
 
@@ -20,9 +24,9 @@ import owner
 import revit_read
 from revit_read import eid
 
-CATEGORY_LABEL = {"doors": u"Puerta", "windows": u"Ventana"}
+CATEGORY_LABEL = {"doors": u"PUERTAS", "windows": u"VENTANAS"}  # encabezado de grupo de la tabla
 NEW_LEGEND = u"(Nueva leyenda)"
-CHECK_COLUMNS = {u"Incluir": "Include", u"Planta": "Plan"}
+CHECK_COLUMNS = {u"Incluir": "Include", u"Planta": "Plan", u"Nota 95": "Load"}
 MAX_ROW_CM = 80.0  # ancho de papel de una fila de fichas en la leyenda (ancho util de un A1)
 GAP_CM = 3.0       # separacion de papel entre fichas
 TEMP_SPACING_FT = 300.0  # separacion de los origenes provisorios de las fichas nuevas (mas que cualquier ficha)
@@ -51,6 +55,14 @@ class RowItem(object):
     @Plan.setter
     def Plan(self, value):
         self.row["plan"] = bool(value)
+
+    @property
+    def Load(self):
+        return self.row["load"]
+
+    @Load.setter
+    def Load(self, value):
+        self.row["load"] = bool(value)
 
     @property
     def Tag(self):
@@ -148,16 +160,48 @@ class FichasWindow(forms.WPFWindow):
         return cats
 
     def _refresh(self):
-        """Muestra solo las filas de las categorias marcadas; las otras conservan sus casillas."""
+        """Muestra, agrupadas por categoria, solo las filas de las categorias marcadas que calzan con la busqueda;
+        las otras conservan sus casillas."""
         cats = self._categories()
-        self.type_grid.ItemsSource = [RowItem(x, x["tag"] in self._repeated, self.placed.get(x["uid"], u""))
-                                      for x in self.rows if x["category"] in cats]
+        view = ListCollectionView(List[object]([RowItem(x, x["tag"] in self._repeated, self.placed.get(x["uid"], u""))
+                                                for x in self.rows if x["category"] in cats]))
+        view.GroupDescriptions.Add(PropertyGroupDescription("Category"))
+        view.Filter = Predicate[object](self._match)
+        self.type_grid.ItemsSource = view
         for prefix, cat in (("door", "doors"), ("win", "windows")):
             combo = getattr(self, prefix + "_dest_cb")
             combo.IsEnabled = cat in cats
             new = combo.SelectedIndex == 0  # escala y nombre solo valen para una leyenda nueva
             for field in ("_scale_txt", "_name_txt"):
                 getattr(self, prefix + field).IsEnabled = cat in cats and new
+            label = u"Puertas" if cat == "doors" else u"Ventanas"
+            if cat not in cats:
+                note = u"%s desmarcadas arriba: no se generan." % label
+            elif new:
+                note = u""
+            else:  # la escala gris muestra la de la leyenda elegida, no la de una nueva
+                getattr(self, prefix + "_scale_txt").Text = str(self.legends[cat][combo.SelectedIndex - 1].Scale)
+                note = u"Se usa la leyenda elegida, con su escala y su nombre."
+            getattr(self, prefix + "_note").Text = note
+        self._update_count()
+
+    def _match(self, item):
+        text = (self.search_txt.Text or u"").strip().lower()
+        return not text or text in (u"%s %s %s" % (item.Tag, item.TypeName, item.FamilyName)).lower()
+
+    def search_changed(self, sender, args):
+        if getattr(self, "rows", None) is None:
+            return
+        self.type_grid.CommitEdit(DataGridEditingUnit.Row, True)
+        self.type_grid.ItemsSource.Refresh()
+
+    def _update_count(self):
+        """El boton dice cuantas fichas va a generar: asi se ve el resultado antes del clic."""
+        cats = self._categories()
+        chosen = [x for x in self.rows if x["include"] and x["category"] in cats]
+        old = len([x for x in chosen if x["uid"] in self.placed])
+        self.ok_btn.Content = (u"Generar %d fichas (%d nuevas, %d a actualizar)" % (len(chosen), len(chosen) - old, old)
+                               if chosen else u"Generar fichas")
 
     def category_changed(self, sender, args):
         if getattr(self, "rows", None) is None:  # el XAML dispara Checked al cargarse
@@ -170,6 +214,7 @@ class FichasWindow(forms.WPFWindow):
         for item in list(items):
             item.Include = value
         self.type_grid.Items.Refresh()  # RowItem no avisa sus cambios: se redibuja la tabla
+        self._update_count()
 
     def _set_selected(self, value):
         """Marca o desmarca de una vez las filas elegidas con Ctrl o Shift."""
@@ -184,9 +229,8 @@ class FichasWindow(forms.WPFWindow):
     def grid_selection(self, sender, args):
         """El panel de especificacion edita un solo tipo: se desactiva con varias filas elegidas."""
         one = self.type_grid.SelectedItems.Count == 1
-        self.des_txt.IsEnabled = self.mln_txt.IsEnabled = one
-        self.spec_lbl.Text = (u"ESPECIFICACIÓN DEL TIPO SELECCIONADO" if one
-                              else u"ESPECIFICACIÓN: ELIGE UN SOLO TIPO PARA EDITARLA")
+        self.spec_box.Visibility = Visibility.Visible if one else Visibility.Collapsed
+        self.spec_hint.Visibility = Visibility.Collapsed if one else Visibility.Visible
 
     def grid_click(self, sender, args):
         """Clic en una casilla: cambia con un solo clic y, si la fila es parte de una seleccion de varias,
@@ -203,6 +247,7 @@ class FichasWindow(forms.WPFWindow):
         for target in targets:
             setattr(target, attr, value)
         self.type_grid.Items.Refresh()
+        self._update_count()
         args.Handled = True  # sin esto, la tabla deja seleccionada solo la fila del clic
 
     def grid_key(self, sender, args):
@@ -452,6 +497,9 @@ def main():
     memory = L.load_memory(memory_path)
     model_key = doc.PathName or doc.Title
     L.apply_plan_memory(rows, memory, model_key)
+    load_path = user_data_path("FichasPV", "sobrecarga.json")
+    load_memory = L.load_memory(load_path)
+    L.apply_plan_memory(rows, load_memory, model_key, "load", L.needs_load_note)
     L.keep_original_specs(rows)
     warnings = []
     if missing:
@@ -473,6 +521,7 @@ def main():
 
     memory = L.remember_plan(rows, memory, model_key)
     L.save_memory(memory_path, memory)
+    L.save_memory(load_path, L.remember_plan(rows, load_memory, model_key, "load"))
     forms.alert(_summary(report, rows, missing), title=u"Fichas PV")
 
 
