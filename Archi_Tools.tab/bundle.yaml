@@ -1,0 +1,10 @@
+# Orden de los paneles, de izquierda a derecha. pyRevit NO crea un panel que no este en esta lista
+# (test_layout lo vigila). Actualizar va siempre al final.
+layout:
+  - Modelado
+  - Recintos
+  - Presentacion
+  - Documentacion
+  - Revision
+  - Exportacion
+  - Archiplan

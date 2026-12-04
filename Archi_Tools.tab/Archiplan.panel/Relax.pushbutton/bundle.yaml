@@ -1,0 +1,14 @@
+title: "Relax"
+author: "Archiplan-ER"
+tooltip: |
+  Tomate un respiro con un juego rapido estilo Arkanoid, en neon vectorial.
+
+  Instrucciones:
+  1. Mueve la paleta con el mouse o las flechas.
+  2. ESPACIO lanza la bola / reinicia.
+  3. P pausa, F baja o sube los efectos, ESC cierra la ventana.
+  4. Arrastra la franja superior para mover la ventana.
+
+  Rompe los bloques que forman el logo ARCHIPLAN,
+  atrapa los power-ups y supera tu record.
+  Rompe varios bloques seguidos sin tocar la paleta para hacer combos.

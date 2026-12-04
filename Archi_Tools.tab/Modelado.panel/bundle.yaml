@@ -1,4 +1,4 @@
 layout:
   - wall-floor
   - terrain
-  - FloorTopo
+  - floor-path
