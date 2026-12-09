@@ -15,6 +15,7 @@ import Autodesk.Revit.DB as DB
 import Autodesk.Revit.Exceptions
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import revit, forms, script
+from archi_common.geometry import extract_solids
 from System.Collections.Generic import List
 
 doc = revit.doc
@@ -24,21 +25,6 @@ uidoc = revit.uidoc
 # =============================================================================
 # HELPER FUNCTIONS
 # =============================================================================
-
-def extract_solids(geom_element):
-    """Extrae todos los sólidos válidos (con volumen > 0) de un elemento geométrico."""
-    solids = []
-    if geom_element is None:
-        return solids
-    for geom_obj in geom_element:
-        if isinstance(geom_obj, DB.Solid):
-            if geom_obj.Faces.Size > 0 and geom_obj.Volume > 0:
-                solids.append(geom_obj)
-        elif isinstance(geom_obj, DB.GeometryInstance):
-            inst_geom = geom_obj.GetInstanceGeometry()
-            solids.extend(extract_solids(inst_geom))
-    return solids
-
 
 def are_curves_equal(c1, c2, tol=0.001):
     """Compara si dos curvas son geométricamente iguales dentro de una tolerancia."""

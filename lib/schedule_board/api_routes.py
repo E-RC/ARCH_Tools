@@ -127,6 +127,20 @@ def reload_backend(application=None):
     return reloaded
 
 
+def _not_json(request):
+    """415 si el body no es un objeto JSON; None si lo es.
+
+    Un formulario de cualquier pagina puede mandar un POST "simple" (sin
+    preflight de CORS) a 127.0.0.1. pyRevit solo decodifica el body con
+    `Content-Type: application/json`, y ese tipo obliga al preflight, que
+    la politica de CORS del board bloquea. Exigir un dict cierra la puerta.
+    """
+    if isinstance(request.data, dict):
+        return None
+    return http.fail("This request needs a JSON object body.",
+                     status=415, code="json_required")
+
+
 def _element_ids_from_body(request):
     """Extrae `element_ids` del body JSON de una peticion.
 
@@ -605,6 +619,9 @@ def register_routes(api):
         la Fase 2: el usuario elige el campo con su % de llenado a la
         vista, que es el punto del producto.
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if doc is None:
             return http.no_document()
 
@@ -854,6 +871,9 @@ def register_routes(api):
         por schedule. En modelo compartido el lote parcial es el caso
         normal (6.6), no la excepcion.
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if doc is None:
             return http.no_document()
 
@@ -993,6 +1013,9 @@ def register_routes(api):
         `/categories/`, y los schemes disponibles vienen en la misma
         respuesta.
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if doc is None:
             return http.no_document()
 
@@ -1019,6 +1042,9 @@ def register_routes(api):
         Body: {"name": "opcional"}. Sin `name`, Revit lo llama
         "<origen> Copy 1".
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if doc is None:
             return http.no_document()
 
@@ -1076,6 +1102,9 @@ def register_routes(api):
         cliente ante selecciones de fila multiples (ctrl/shift+click):
         una sola llamada con el conjunto final, no una por click.
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if uidoc is None or uidoc.Document is None:
             return http.no_document()
 
@@ -1096,6 +1125,9 @@ def register_routes(api):
 
         REQUIERE transaccion. Body: {"element_ids": [123, 456]}
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if uidoc is None or uidoc.Document is None:
             return http.no_document()
 
@@ -1344,7 +1376,7 @@ def register_routes(api):
         return http.ok(result)
 
     @api.route("/worksharing/relinquish/", methods=["POST"])
-    def worksharing_relinquish(doc):
+    def worksharing_relinquish(doc, request):
         """Devuelve la posesion de los elementos tomados.  [Fase 15]
 
         NUNCA SE LLAMA SOLA. El plan lo pide explicito y la razon real
@@ -1358,6 +1390,9 @@ def register_routes(api):
         el usuario ve "no se pudo" sin saber si fue la red, un permiso o
         que otro cliente tiene el central bloqueado.
         """
+        refused = _not_json(request)
+        if refused is not None:
+            return refused
         if doc is None:
             return http.no_document()
 

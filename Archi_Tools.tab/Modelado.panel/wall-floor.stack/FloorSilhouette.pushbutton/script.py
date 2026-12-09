@@ -6,6 +6,7 @@ from Autodesk.Revit.DB import *
 import System
 
 from pyrevit import revit, DB, UI, forms
+from archi_common.geometry import extract_solids
 
 __title__ = "Floor\nSilhouette"
 __author__ = "Archiplan"
@@ -18,18 +19,8 @@ def get_solid_from_element(element):
     opt = Options()
     opt.ComputeReferences = False
     opt.DetailLevel = ViewDetailLevel.Fine
-    geom_elem = element.get_Geometry(opt)
-    if not geom_elem:
-        return None
-    for geom_obj in geom_elem:
-        if isinstance(geom_obj, Solid) and geom_obj.Faces.Size > 0 and geom_obj.Volume > 0:
-            return geom_obj
-        elif isinstance(geom_obj, GeometryInstance):
-            inst_geom = geom_obj.GetInstanceGeometry()
-            for inst_obj in inst_geom:
-                if isinstance(inst_obj, Solid) and inst_obj.Faces.Size > 0 and inst_obj.Volume > 0:
-                    return inst_obj
-    return None
+    solids = extract_solids(element.get_Geometry(opt))
+    return solids[0] if solids else None
 
 def project_curve_to_z0(curve):
     """Projects a curve to the Z=0 plane."""
@@ -67,7 +58,9 @@ def create_extrusion_solid(curve_loops, height=1.0):
         return None
 
 def copy_parameters(source_elem, target_elem):
-    """Copies writable parameters from source element to target element."""
+    """Copies writable parameters from source element to target element.
+    Returns the names of the parameters that could not be copied."""
+    failed = []
     for param in source_elem.Parameters:
         if not param.IsReadOnly and param.Definition.Name != "Level":
             target_param = target_elem.get_Parameter(param.Definition)
@@ -82,7 +75,8 @@ def copy_parameters(source_elem, target_elem):
                     elif param.StorageType == StorageType.ElementId:
                         target_param.Set(param.AsElementId())
                 except:
-                    pass
+                    failed.append(param.Definition.Name)
+    return failed
 
 def get_door_width(door):
     """Extracts the width of the door reliably."""
@@ -349,11 +343,14 @@ def main():
                 forms.alert("Fallo al crear el nuevo suelo: {}".format(e), exitscript=True)
                 return
                 
-            copy_parameters(floor, new_floor)
+            failed = copy_parameters(floor, new_floor)
             doc.Delete(floor.Id)
             
             t.Commit()
-            forms.toast("Silueta optimizada: Muros contorneados y pasos de puertas respetados.", title="Éxito")
+            if failed:
+                forms.alert(u"Suelo recreado, pero estos parámetros no se pudieron copiar del original:\n\n" + u"\n".join(failed))
+            else:
+                forms.toast("Silueta optimizada: Muros contorneados y pasos de puertas respetados.", title="Éxito")
         except Exception as ex:
             forms.alert("Error inesperado durante la transacción: {}".format(ex))
 

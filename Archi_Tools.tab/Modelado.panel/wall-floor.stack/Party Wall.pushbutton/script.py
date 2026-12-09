@@ -6,6 +6,7 @@ import math
 
 from pyrevit import revit, DB, UI, forms
 from pyrevit import script
+from archi_common.geometry import sort_curves
 
 clr.AddReference('RevitAPIUI')
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
@@ -34,50 +35,6 @@ class HostSelectionFilter(ISelectionFilter):
                           int(DB.BuiltInCategory.OST_Topography)]
     def AllowReference(self, ref, point):
         return False
-
-def sort_curves(curves):
-    if not curves: return []
-    # simple chaining algorithm
-    sorted_curves = [curves.pop(0)]
-    
-    while curves:
-        last_curve = sorted_curves[-1]
-        last_pt = last_curve.GetEndPoint(1)
-        
-        found = False
-        for i, c in enumerate(curves):
-            if c.GetEndPoint(0).IsAlmostEqualTo(last_pt):
-                sorted_curves.append(curves.pop(i))
-                found = True
-                break
-            elif c.GetEndPoint(1).IsAlmostEqualTo(last_pt):
-                rev_c = c.CreateReversed()
-                sorted_curves.append(rev_c)
-                curves.pop(i)
-                found = True
-                break
-                
-        if not found:
-            # Try prepending
-            first_curve = sorted_curves[0]
-            first_pt = first_curve.GetEndPoint(0)
-            
-            for i, c in enumerate(curves):
-                if c.GetEndPoint(1).IsAlmostEqualTo(first_pt):
-                    sorted_curves.insert(0, curves.pop(i))
-                    found = True
-                    break
-                elif c.GetEndPoint(0).IsAlmostEqualTo(first_pt):
-                    rev_c = c.CreateReversed()
-                    sorted_curves.insert(0, rev_c)
-                    curves.pop(i)
-                    found = True
-                    break
-                    
-        if not found:
-            break
-            
-    return sorted_curves
 
 def get_points_along_curves(curves, distance, justification="Inicio"):
     points = []
@@ -227,7 +184,7 @@ class PartyWallWindow(forms.WPFWindow):
                     if isinstance(elem, (DB.ModelLine, DB.DetailLine)):
                         curves.append(elem.GeometryCurve)
                 
-                sorted_curves = sort_curves(curves)
+                sorted_curves, _ = sort_curves(curves)
                 self.path_curves = sorted_curves
                 self.LblPathStatus.Text = "{} líneas seleccionadas".format(len(sorted_curves))
                 self.LblPathStatus.Foreground = System.Windows.Media.Brushes.Green

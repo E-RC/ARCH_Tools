@@ -982,6 +982,7 @@ class PROBatchExportWindow(forms.WPFWindow):
             
         success_count = 0
         error_count = 0
+        option_warnings = []
         
         # Use single TransactionGroup
         with DB.TransactionGroup(doc, "PRO-Batch Export"):
@@ -1007,6 +1008,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                             pdf_options.PaperFormat = getattr(DB.ExportPaperFormat, size_sel)
                         except Exception:
                             pdf_options.PaperFormat = DB.ExportPaperFormat.Default
+                            option_warnings.append(u"Formato de papel '{}' no reconocido: se usó el tamaño de la lámina.".format(size_sel))
                     else:
                         pdf_options.PaperFormat = DB.ExportPaperFormat.Default
                         
@@ -1019,6 +1021,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                             pdf_options.ZoomPercentage = int(self.pdf_zoom_val_txt.Text)
                         except:
                             pdf_options.ZoomPercentage = 100
+                            option_warnings.append(u"Zoom '{}' no válido: se usó 100 %.".format(self.pdf_zoom_val_txt.Text))
                     else:
                         pdf_options.ZoomType = DB.ZoomType.FitToPage
                         
@@ -1123,6 +1126,8 @@ class PROBatchExportWindow(forms.WPFWindow):
                 forms.alert(u"La exportación finalizó con {} error(es). Revise la consola de pyRevit para más detalles.".format(error_count))
         else:
             forms.alert(u"No se pudo exportar ningún archivo. Revise los errores en la consola de pyRevit.")
+        if option_warnings:
+            forms.alert(u"Ajustes del PDF cambiados durante la exportación:" + u"".join(u"\n- " + w for w in option_warnings))
             
         # Revert UI state instead of closing
         self.progress_panel.Visibility = System.Windows.Visibility.Collapsed

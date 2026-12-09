@@ -271,14 +271,10 @@ def main():
                         stats['points_ok'] += 1
 
         if precision >= 8:
-            try:
-                with forms.ProgressBar(title='Procesando muestreo perimetral...', step=len(points_to_process)) as pb:
-                    for i, item in enumerate(points_to_process):
-                        process_point(item)
-                        pb.update_progress(i + 1, len(points_to_process))
-            except:
-                for item in points_to_process:
+            with forms.ProgressBar(title='Procesando muestreo perimetral...', step=len(points_to_process)) as pb:
+                for i, item in enumerate(points_to_process):
                     process_point(item)
+                    pb.update_progress(i + 1, len(points_to_process))
         else:
             for item in points_to_process:
                 process_point(item)

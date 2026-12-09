@@ -2062,11 +2062,17 @@ def _set_parameter(doc, view, field_id, element_ids, value, rows=1,
     targets = {}
     order = []
     missing = []
+    # Un id de otra categoria (respuesta tardia aplicada sobre otra tabla)
+    # se trata como no encontrado. Multicategoria: CategoryId invalido.
+    schedule_cat = view.Definition.CategoryId
+    if not ser.is_valid_id(schedule_cat):
+        schedule_cat = None
     for value_id in requested:
         if value_id in grouped_set:
             continue
         element = doc.GetElement(ser.to_element_id(value_id))
-        if element is None:
+        if element is None or (schedule_cat is not None and (
+                element.Category is None or element.Category.Id != schedule_cat)):
             missing.append(value_id)
             continue
         param = ser.find_parameter(element, field.ParameterId,

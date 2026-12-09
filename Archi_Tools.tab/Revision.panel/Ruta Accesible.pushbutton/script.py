@@ -618,7 +618,7 @@ def _loops_to_region_sets(loops):
     return region_loop_sets
 
 
-def _do_generate(document, active_view, lines, win_params, is_preview=False):
+def _do_generate(document, active_view, lines, win_params, is_preview=False, failed=None):
     """
     Crea las FilledRegions (y símbolos) en el documento.
     Devuelve lista de ElementId de los elementos creados.
@@ -677,7 +677,8 @@ def _do_generate(document, active_view, lines, win_params, is_preview=False):
                         pass
                 created.append(fr.Id)
             except Exception:
-                pass
+                if failed is not None:
+                    failed.append(idx)
 
         if fam_sym:
             sym_pts = list(intersections)
@@ -787,8 +788,11 @@ def main():
         forms.alert("Seleccione un Tipo de Región de Relleno.", title="Falta tipo")
         return
 
-    created = _do_generate(doc, doc.ActiveView, win.selected_lines, win, is_preview=False)
+    failed = []
+    created = _do_generate(doc, doc.ActiveView, win.selected_lines, win, is_preview=False, failed=failed)
     msg = "Regiones creadas: {}".format(len(created))
+    if failed:
+        msg += u"\n{} regiones no se pudieron crear (Revit rechazó su contorno).".format(len(failed))
     forms.alert(msg, title="Ruta Accesible")
 
 

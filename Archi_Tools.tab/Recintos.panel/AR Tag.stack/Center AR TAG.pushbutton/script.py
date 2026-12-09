@@ -79,16 +79,19 @@ def _move_tag_to_point(tag, target_pt):
     Args:
         tag: instancia de RoomTag o AreaTag.
         target_pt (DB.XYZ): coordenada destino.
+
+    Devuelve False si el líder tuvo que quedar activo.
     """
     tag.HasLeader = True
     tag.TagHeadPosition = target_pt
     try:
         tag.HasLeader = False
+        return True
     except Exception:
         # Si Revit detecta que el punto está fuera del contorno del elemento
         # anfitrión dejará el líder activo antes de lanzar excepción; lo
         # conservamos en ese caso para no revertir la transacción.
-        pass
+        return False
 
 
 def center_ar_tags():
@@ -114,6 +117,7 @@ def center_ar_tags():
     with revit.Transaction("Centrar A/R Tags"):
         count   = 0
         skipped = 0
+        with_leader = 0
 
         for tag in selected_tags:
             # Despacho polimórfico: obtener la estrategia según el tipo exacto
@@ -127,11 +131,15 @@ def center_ar_tags():
                 skipped += 1
                 continue
 
-            _move_tag_to_point(tag, target_pt)
-            count += 1
+            if _move_tag_to_point(tag, target_pt):
+                count += 1
+            else:
+                with_leader += 1
 
     # Resumen de resultados
     msg_parts = ["{} etiqueta(s) centrada(s) correctamente.".format(count)]
+    if with_leader:
+        msg_parts.append(u"{} etiqueta(s) movida(s) pero con líder activo (el centro queda fuera del contorno).".format(with_leader))
     if skipped:
         msg_parts.append("{} etiqueta(s) omitida(s) (sin elemento origen válido).".format(skipped))
     forms.alert(" ".join(msg_parts))

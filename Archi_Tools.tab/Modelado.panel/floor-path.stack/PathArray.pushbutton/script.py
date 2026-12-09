@@ -18,6 +18,7 @@ import System.Windows
 
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.DB.Structure import StructuralType
+from archi_common.geometry import sort_curves
 
 logger = script.get_logger()
 
@@ -270,45 +271,6 @@ def show_window():
 # ──────────────────────────────────────────────────────────────────────────────
 
 SAMPLES_PER_CURVE = 500  # mayor = mas precision en curvas complejas
-
-
-def sort_curves(curves, tol=1e-6):
-    """
-    Ordena y ORIENTA las curvas en una cadena continua.
-
-    El usuario puede seleccionar los segmentos en cualquier orden y cada
-    curva puede estar dibujada en sentido inverso. Esta funcion los encadena
-    emparejando extremos (con tolerancia) y revierte (CreateReversed) las que
-    vengan al reves, de modo que GetEndPoint(1) de cada curva coincida con
-    GetEndPoint(0) de la siguiente. Asi el extremo final de la cadena es el
-    extremo VISUAL real del recorrido (y el ultimo elemento cae ahi).
-
-    Devuelve (cadena_ordenada, n_segmentos_no_conectados).
-    """
-    remaining = list(curves)
-    if not remaining:
-        return [], 0
-    chain = [remaining.pop(0)]
-
-    progress = True
-    while remaining and progress:
-        progress  = False
-        end_pt    = chain[-1].GetEndPoint(1)
-        start_pt  = chain[0].GetEndPoint(0)
-        for i, c in enumerate(remaining):
-            c0, c1 = c.GetEndPoint(0), c.GetEndPoint(1)
-            # Anexar al final de la cadena
-            if c0.IsAlmostEqualTo(end_pt, tol):
-                chain.append(remaining.pop(i)); progress = True; break
-            if c1.IsAlmostEqualTo(end_pt, tol):
-                chain.append(remaining.pop(i).CreateReversed()); progress = True; break
-            # Anteponer al inicio de la cadena
-            if c1.IsAlmostEqualTo(start_pt, tol):
-                chain.insert(0, remaining.pop(i)); progress = True; break
-            if c0.IsAlmostEqualTo(start_pt, tol):
-                chain.insert(0, remaining.pop(i).CreateReversed()); progress = True; break
-
-    return chain, len(remaining)
 
 
 def build_path_table(curves):

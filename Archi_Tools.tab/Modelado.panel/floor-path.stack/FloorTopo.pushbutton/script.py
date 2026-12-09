@@ -6,6 +6,7 @@ clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 
 from pyrevit import revit, DB, UI, forms, script
+from archi_common.failures import ResolveFailures
 from pyrevit.forms import WPFWindow
 from System.Collections.Generic import List
 
@@ -257,22 +258,6 @@ def topo_to_floor(topo, floor_type_id):
     return floor
 
 
-class SilentFailures(DB.IFailuresPreprocessor):
-    """Oculta advertencias y aplica la resolución por defecto de Revit a los
-    errores que la tienen (p. ej. desunir muros al eliminar el floor original)."""
-    def PreprocessFailures(self, accessor):
-        resolved = False
-        for f in accessor.GetFailureMessages():
-            if f.GetSeverity() == DB.FailureSeverity.Warning:
-                accessor.DeleteWarning(f)
-            elif f.HasResolutions():
-                accessor.ResolveFailure(f)
-                resolved = True
-        if resolved:
-            return DB.FailureProcessingResult.ProceedWithCommit
-        return DB.FailureProcessingResult.Continue
-
-
 def describe(el):
     return "{} {}".format("Floor" if is_floor(el) else "Toposolid", el.Id.IntegerValue)
 
@@ -289,7 +274,7 @@ def run(floors, topos, topo_type_id, floor_type_id, delete_originals):
                 continue
             t = DB.Transaction(doc, "Convertir " + label)
             opts = t.GetFailureHandlingOptions()
-            opts.SetFailuresPreprocessor(SilentFailures())
+            opts.SetFailuresPreprocessor(ResolveFailures())
             t.SetFailureHandlingOptions(opts)
             t.Start()
             try:

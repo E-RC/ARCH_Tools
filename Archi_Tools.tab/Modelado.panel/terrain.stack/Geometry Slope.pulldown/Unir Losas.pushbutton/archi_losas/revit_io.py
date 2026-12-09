@@ -10,6 +10,7 @@ import clr
 clr.AddReference("RevitAPI")
 from Autodesk.Revit import DB
 from archi_losas import geom
+from archi_common.failures import ResolveFailures
 
 BIP = DB.BuiltInParameter
 # Orden obligatorio: en una linea nueva solo DEFINES_CONSTANT_HEIGHT es editable;
@@ -17,24 +18,6 @@ BIP = DB.BuiltInParameter
 _PARAMS_PENDIENTE = (BIP.DEFINES_CONSTANT_HEIGHT, BIP.CURVE_IS_SLOPE_DEFINING,
                      BIP.ROOF_SLOPE, BIP.CURVE_HEIGHT_OFFSET)
 TOL_PLANO = 1e-6
-
-
-class _Avisos(DB.IFailuresPreprocessor):
-    """Los avisos de union/solape no deben abrir un dialogo modal.
-
-    Los errores con resolucion (p. ej. "Can't keep wall and floor joined") se
-    resuelven con la accion por defecto de Revit: separar los elementos.
-    """
-    def PreprocessFailures(self, acc):
-        resuelto = False
-        for m in list(acc.GetFailureMessages()):
-            sev = m.GetSeverity()
-            if sev == DB.FailureSeverity.Warning:
-                acc.DeleteWarning(m)
-            elif sev == DB.FailureSeverity.Error and m.HasResolutions():
-                acc.ResolveFailure(m)
-                resuelto = True
-        return DB.FailureProcessingResult.ProceedWithCommit if resuelto else DB.FailureProcessingResult.Continue
 
 
 def _plano_superior(doc, losa):
@@ -154,7 +137,7 @@ def _reescribir(doc, d):
             t.RollBack()
         sc.Cancel()
         raise
-    sc.Commit(_Avisos())
+    sc.Commit(ResolveFailures())
 
 
 def _crear_lineas(doc, d):

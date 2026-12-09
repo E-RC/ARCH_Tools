@@ -364,6 +364,7 @@ def execute_cut(walls, toposolids, offset_m):
             return
             
         success_count = 0
+        fail_count = 0
         
         for wall in walls:
             solid = create_void_solid_for_wall(wall, toposolids, offset_m)
@@ -403,13 +404,18 @@ def execute_cut(walls, toposolids, offset_m):
                 try:
                     DB.InstanceVoidCutUtils.AddInstanceVoidCut(doc, wall, instance)
                     success_count += 1
-                except Exception as e:
-                    pass
+                except Exception:
+                    # sin esto el vacio queda suelto en el origen; borrar la familia borra su instancia
+                    doc.Delete(family.Id)
+                    fail_count += 1
                     
                 t.Commit()
                 
         tg.Assimilate()
-        forms.alert("Se cortaron {} muros exitosamente.".format(success_count))
+        msg = "Se cortaron {} muros exitosamente.".format(success_count)
+        if fail_count:
+            msg += "\n{} muros no se pudieron cortar.".format(fail_count)
+        forms.alert(msg)
 
 if __name__ == '__main__':
     xaml_path = script.get_bundle_file('ui.xaml')
