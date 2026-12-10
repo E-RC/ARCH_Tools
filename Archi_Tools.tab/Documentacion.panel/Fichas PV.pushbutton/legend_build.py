@@ -252,7 +252,8 @@ class _Pen(object):
         self.doc, self.view, self.uid, self.scale = doc, legend, uid, legend.Scale
         self.ox, self.oy = origin
         self.text_type = doc.GetDefaultElementTypeId(DB.ElementTypeGroup.TextNoteType)  # especificaciones
-        self.invisible = _invisible_style(doc)
+        # referencias de las cotas: negro segmentado de Archiplan (las invisibles se ven grises); si no esta, invisibles
+        self.invisible = _style(doc, AXIS_LINE_STYLE) or _invisible_style(doc)
         T, G = DB.TextNoteType, DB.ElementTypeGroup
         self.bubble = _own_type(doc, T, G.TextNoteType, BUBBLE_TEXT)
         self.name = _own_type(doc, T, G.TextNoteType, NAME_TEXT)
@@ -381,7 +382,7 @@ def build_ficha(doc, seed, legend, row, existing=None, origin=(0.0, 0.0)):
     pen.line(-pen.p(1.0), npt, w + pen.p(2.4), npt)
     pen.level(w + pen.p(1.8), npt, u"NPT")
 
-    # Cotas sobre lineas invisibles (spike T1: referencias de la geometria del componente no probadas)
+    # Cotas sobre lineas de referencia propias (spike T1: referencias de la geometria del componente no probadas)
     def hline(y, style=None):
         return pen.line(0, y, w, y, invisible=style is None, style=style)
 
