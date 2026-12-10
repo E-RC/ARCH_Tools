@@ -171,7 +171,7 @@ class FichasWindow(forms.WPFWindow):
         for prefix, cat in (("door", "doors"), ("win", "windows")):
             combo = getattr(self, prefix + "_dest_cb")
             combo.IsEnabled = cat in cats
-            new = combo.SelectedIndex == 0  # escala y nombre solo valen para una leyenda nueva
+            new = combo.SelectedIndex <= 0  # nueva, o -1 si aun no hay nada elegido (al armar la ventana); escala y nombre solo valen para una leyenda nueva
             for field in ("_scale_txt", "_name_txt"):
                 getattr(self, prefix + field).IsEnabled = cat in cats and new
             label = u"Puertas" if cat == "doors" else u"Ventanas"
