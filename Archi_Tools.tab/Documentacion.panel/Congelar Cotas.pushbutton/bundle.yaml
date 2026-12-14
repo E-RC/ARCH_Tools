@@ -6,7 +6,7 @@ tooltip: |
   Instrucciones:
   1. Abre la planta, corte o elevación con las cotas listas.
   2. Selecciona las cotas a congelar, o no selecciones nada para congelar todas las de la vista.
-  3. Ejecuta el comando, elige el estilo de línea (se recuerda para la próxima vez) y confirma.
+  3. Ejecuta el comando. Si hay cotas que miden contra ejes, niveles o planos de referencia, elige si también se congelan esas referencias. Elige el estilo de línea y confirma (las dos elecciones se recuerdan).
   4. Si después agregas o modificas cotas, vuelve a ejecutarlo en la vista para actualizarla.
 
-  Resultado esperado: cada cota queda midiendo contra líneas de detalle cortas puestas en sus puntos de control, todas en un grupo de detalle "Cotas congeladas - <vista>". Las referencias a ejes, niveles y planos de referencia se mantienen. Al actualizar se congelan las cotas nuevas o modificadas y se borran las líneas del grupo que ya no usa ninguna cota. Las cotas congeladas ya no siguen al modelo. Se deshace con Ctrl+Z.
+  Resultado esperado: cada cota queda midiendo contra líneas de detalle cortas puestas en sus puntos de control, todas en un grupo de detalle "Cotas congeladas - <vista>". Las referencias a ejes, niveles y planos de referencia se mantienen, salvo que elijas congelarlas también. Al actualizar se congelan las cotas nuevas o modificadas y se borran las líneas del grupo que ya no usa ninguna cota. Las cotas congeladas ya no siguen al modelo. Se deshace con Ctrl+Z.

@@ -12,15 +12,41 @@ output = script.get_output()
 config = script.get_config()
 
 
-def candidates():
+def candidates(keep):
     sel = [doc.GetElement(i) for i in revit.uidoc.Selection.GetElementIds()]
     sel = [e for e in sel if isinstance(e, DB.Dimension)]
     pool = sel or list(DB.FilteredElementCollector(doc, view.Id).OfClass(DB.Dimension))
-    dims = [d for d in pool if d.DimensionShape == DB.DimensionShape.Linear and freeze.needs_freeze(doc, d)]
+    dims = [d for d in pool if d.DimensionShape == DB.DimensionShape.Linear and freeze.needs_freeze(doc, d, keep)]
     return dims, bool(sel)
 
 
-dims, from_selection = candidates()
+ONLY_MODEL = u"Solo las referencias al modelo (ejes, niveles y planos se mantienen)"
+ALL_REFS = u"Todas, también ejes, niveles y planos de referencia"
+
+
+def ask_keep():
+    """Tipos cuyas referencias se mantienen. Pregunta solo si la respuesta cambia algo."""
+    if candidates(freeze.KEEP_TYPES)[0] == candidates(())[0]:
+        return freeze.KEEP_TYPES
+    last = config.get_option("freeze_datums", False)
+    choice = forms.CommandSwitchWindow.show(
+        [ALL_REFS, ONLY_MODEL] if last else [ONLY_MODEL, ALL_REFS],
+        message=u"¿Qué referencias de las cotas congelar?")
+    if not choice:
+        script.exit()
+    config.freeze_datums = choice == ALL_REFS
+    script.save_config()
+    return () if config.freeze_datums else freeze.KEEP_TYPES
+
+
+DETAIL_VIEWS = (DB.ViewType.FloorPlan, DB.ViewType.CeilingPlan, DB.ViewType.AreaPlan, DB.ViewType.EngineeringPlan,
+                DB.ViewType.Section, DB.ViewType.Elevation, DB.ViewType.Detail)
+if view.ViewType not in DETAIL_VIEWS:
+    forms.alert(u"Abre una planta, corte, elevación o vista de detalle: en esta vista no se pueden "
+                u"dibujar líneas de detalle.", exitscript=True)
+
+keep = ask_keep()
+dims, from_selection = candidates(keep)
 group = freeze.find_group(doc, view)
 if not dims and group is None:
     forms.alert(u"No hay cotas lineales asociadas al modelo para congelar en esta vista o selección.", exitscript=True)
@@ -39,24 +65,24 @@ if dims:
 
 origin = u"seleccionadas" if from_selection else u"de la vista \"%s\"" % view.Name
 msg = (u"Se congelarán %d cotas lineales %s con líneas de detalle \"%s\".\n\n"
-       u"Las referencias a ejes, niveles y planos de referencia se mantienen. Las líneas quedan en el "
+       u"%s Las líneas quedan en el "
        u"grupo de detalle \"%s...\" de la vista; las que ya no use ninguna cota se borran.\n\n"
        u"Desde ahora esas cotas NO siguen los cambios del modelo. Se deshace con Ctrl+Z."
-       % (len(dims), origin, style_name, freeze.GROUP_PREFIX)) if dims else (
+       % (len(dims), origin, style_name,
+          u"Las referencias a ejes, niveles y planos de referencia se mantienen." if keep else
+          u"También se congelan las referencias a ejes, niveles y planos de referencia.",
+          freeze.GROUP_PREFIX)) if dims else (
        u"No hay cotas nuevas que congelar. Se actualizará el grupo de la vista: se ajustará el largo de "
        u"sus líneas y se borrarán las que ya no use ninguna cota.")
 if not forms.alert(msg, yes=True, no=True):
     script.exit()
 
 with revit.Transaction(u"Congelar cotas"):
-    done, failed, created = freeze.freeze_all(doc, view, dims, styles[style_name]) if dims else (0, [], [])
+    done, failed, created = freeze.freeze_all(doc, view, dims, styles[style_name], keep) if dims else (0, [], [])
     # el reagrupado puede fallar (grupo tomado por otro usuario); no debe deshacer las cotas ya congeladas
-    group_error = None
     old = freeze.find_group(doc, view)
-    if old is not None and doc.IsWorkshared and \
-            DB.WorksharingUtils.GetCheckoutStatus(doc, old.Id) == DB.CheckoutStatus.OwnedByOtherUser:
-        group_error = u"otro usuario tiene tomado el grupo de la vista"
-    else:
+    group_error = freeze.blocked(doc, old) if old is not None else None
+    if group_error is None:
         sub = DB.SubTransaction(doc)
         sub.Start()
         try:
