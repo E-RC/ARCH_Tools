@@ -6,6 +6,7 @@ clr.AddReference("PresentationCore")
 clr.AddReference("PresentationFramework")
 
 from pyrevit import revit, DB, UI, forms, script
+from archi_common import eid
 from archi_common.failures import ResolveFailures
 from pyrevit.forms import WPFWindow
 from System.Collections.Generic import List
@@ -30,7 +31,7 @@ COPY_PARAMS = [
 # Selección
 # ----------------------------------------------------------------------------
 def cat_id(el):
-    return el.Category.Id.IntegerValue if el and el.Category else None
+    return eid(el.Category.Id) if el and el.Category else None
 
 
 def is_floor(el):
@@ -259,7 +260,7 @@ def topo_to_floor(topo, floor_type_id):
 
 
 def describe(el):
-    return "{} {}".format("Floor" if is_floor(el) else "Toposolid", el.Id.IntegerValue)
+    return "{} {}".format("Floor" if is_floor(el) else "Toposolid", eid(el.Id))
 
 
 def run(floors, topos, topo_type_id, floor_type_id, delete_originals):
@@ -299,7 +300,7 @@ def run(floors, topos, topo_type_id, floor_type_id, delete_originals):
 def type_items(cls):
     types = DB.FilteredElementCollector(doc).OfClass(cls).ToElements()
     if cls is DB.FloorType:
-        types = [t for t in types if t.Category and t.Category.Id.IntegerValue == FLOOR_CAT]
+        types = [t for t in types if t.Category and eid(t.Category.Id) == FLOOR_CAT]
     items = sorted((DB.Element.Name.__get__(t), t.Id) for t in types)
     return items
 

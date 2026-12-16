@@ -15,7 +15,7 @@
     <div><h1>Warnings Analyzer</h1><div class="meta"><span id="status" class="status-dot"></span><span id="model">—</span> · <span id="meta">Leyendo warnings…</span></div></div>
   </div>
   <div class="actions">
-    <button id="btn-csv" title="Exporta a CSV los warnings del filtro actual, un elemento por fila">
+    <button id="btn-csv" title="Exporta a CSV los warnings en lista (filtro y tipo abierto), un elemento por fila">
       <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg>Exportar CSV</button>
     <button id="btn-scan" class="primary" title="Vuelve a leer los warnings del modelo (F5)">
       <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Actualizar</button>
@@ -26,7 +26,7 @@
 
 <section class="charts">
   <div class="card"><h3>Tipos más frecuentes<span class="hint">clic para abrir</span></h3><div id="chart-types"></div></div>
-  <div class="card"><h3>Prioridad<span class="hint">clic para filtrar</span></h3><div id="chart-prio"></div></div>
+  <div class="card"><h3>Prioridad<span class="hint">clic para ver solo esa</span></h3><div id="chart-prio"></div></div>
   <div class="card"><h3>Warnings por<div class="tabs" id="dist-tabs"></div></h3><div id="chart-dist"></div></div>
   <div class="card trend"><h3>Tendencia<span class="hint">últimos 30 registros</span></h3><div id="chart-trend"></div></div>
 </section>
@@ -57,7 +57,7 @@
       <span class="sep"></span>
       <button data-act="reset" title="Quita el aislamiento/ocultamiento temporal de la vista activa">
         <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Restablecer vista</button>
-      <button data-act="colorize" title="Colorea en la vista activa los elementos del filtro actual según prioridad">
+      <button data-act="colorize" title="Colorea en la vista activa, según prioridad, los elementos de los warnings en lista (filtro y tipo abierto). No toca los que ya tienen un color propio">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.3"/><circle cx="12" cy="7.5" r="1.3"/><circle cx="16" cy="10" r="1.3"/><path d="M12 21a2 2 0 0 1 0-4h2a3 3 0 0 0 3-3"/></svg>Colorear vista</button>
       <button data-act="uncolor" title="Quita los colores que puso el analizador en la vista activa">
         <svg viewBox="0 0 24 24"><path d="m7 21-4-4L14 6l4 4-7 7M7 21h14"/></svg>Quitar color</button>

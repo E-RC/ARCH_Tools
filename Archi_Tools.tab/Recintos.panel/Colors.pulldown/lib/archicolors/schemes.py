@@ -7,6 +7,7 @@ sin importar su StorageType.
 """
 
 from pyrevit import revit, DB
+from archi_common import eid as element_id_val
 
 # Label, BuiltInCategory, sustantivo singular, sustantivo plural.
 CATEGORY_OPTIONS = [
@@ -105,21 +106,23 @@ def view_scheme_id(bic):
 
 
 def get_param_by_id(element, param_id):
-    if param_id.IntegerValue < 0:
+    pid = element_id_val(param_id)
+    if pid < 0:
         try:
-            return element.get_Parameter(DB.BuiltInParameter(param_id.IntegerValue))
+            return element.get_Parameter(DB.BuiltInParameter(pid))
         except Exception:
             return None
     for p in element.Parameters:
-        if p.Id.IntegerValue == param_id.IntegerValue:
+        if element_id_val(p.Id) == pid:
             return p
     return None
 
 
 def describe_param(param_id):
-    if param_id.IntegerValue < 0:
+    pid = element_id_val(param_id)
+    if pid < 0:
         try:
-            return str(DB.BuiltInParameter(param_id.IntegerValue))
+            return str(DB.BuiltInParameter(pid))
         except Exception:
             return "Parametro nativo"
     el = _doc().GetElement(param_id)
@@ -135,7 +138,7 @@ def raw_value_from_storage(storage_type, get_string, get_integer, get_double, ge
         return get_double()
     if storage_type == DB.StorageType.ElementId:
         eid = get_element_id()
-        return eid.IntegerValue if eid else None
+        return element_id_val(eid) if eid else None
     return None
 
 
@@ -152,7 +155,7 @@ def entry_raw_value(entry):
 def entry_display_value(entry):
     if entry.StorageType == DB.StorageType.ElementId:
         eid = entry.GetElementIdValue()
-        el = _doc().GetElement(eid) if eid and eid.IntegerValue > 0 else None
+        el = _doc().GetElement(eid) if eid and element_id_val(eid) > 0 else None
         return el.Name if el else "(sin valor)"
     value = entry_raw_value(entry)
     return "(vacio)" if value in (None, "") else str(value)

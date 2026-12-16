@@ -10,6 +10,7 @@ import os
 import sys
 
 from pyrevit import revit, DB, forms, script, framework
+from archi_common import eid, checked_transaction
 
 # El paquete archicolors vive en Colors.pulldown/lib/. pyRevit agrega esa
 # carpeta al search path por su cuenta, pero se asegura aqui para no depender
@@ -135,7 +136,7 @@ class ElementIndex(object):
         self.param_names = get_filterable_param_names(self.elements)
 
     def _read(self, element, color_param_id):
-        self.scheme_value_by_element[element.Id.IntegerValue] = param_raw_value(
+        self.scheme_value_by_element[eid(element.Id)] = param_raw_value(
             get_param_by_id(element, color_param_id))
 
 
@@ -512,7 +513,7 @@ class ColorSchemeManagerWindow(forms.WPFWindow):
             label = scheme_label(s)
             if label in self._schemes_by_label:
                 # dos schemes pueden compartir nombre y parametro; el id desempata
-                label = "{}  [id {}]".format(label, s.Id.IntegerValue)
+                label = "{}  [id {}]".format(label, eid(s.Id))
             self._schemes_by_label[label] = s
             labels.append(label)
 
@@ -703,7 +704,7 @@ class ColorSchemeManagerWindow(forms.WPFWindow):
             raw = param_raw_value(param)
             labels_by_value.setdefault(raw, label)
             counts_by_value[raw] = counts_by_value.get(raw, 0) + 1
-            row = row_by_scheme_value.get(index.scheme_value_by_element.get(el.Id.IntegerValue))
+            row = row_by_scheme_value.get(index.scheme_value_by_element.get(eid(el.Id)))
             if row is not None:
                 rows_by_value.setdefault(raw, set()).add(row)
 
@@ -776,11 +777,14 @@ class ColorSchemeManagerWindow(forms.WPFWindow):
         if not dirty:
             return
         count = len(dirty)
-        with revit.Transaction("ARCH - Filtrar visibilidad Color Scheme"):
+        with checked_transaction(doc, "ARCH - Filtrar visibilidad Color Scheme") as tx:
             for row in dirty:
                 row.entry.IsVisible = row.target_visible
                 self.current_scheme.UpdateEntry(row.entry)
         self._reload_rows()
+        if not tx.committed:
+            self.set_status("Revit deshizo los cambios de visibilidad.")
+            return
         self.set_status("Visibilidad actualizada en {} entrada(s).".format(count))
 
     def _on_clean(self, sender, args):
@@ -815,7 +819,7 @@ class ColorSchemeManagerWindow(forms.WPFWindow):
 
         removed = 0
         blocked = []
-        with revit.Transaction("ARCH - Limpiar Color Scheme"):
+        with checked_transaction(doc, "ARCH - Limpiar Color Scheme") as tx:
             for row in stale:
                 try:
                     self.current_scheme.RemoveEntry(row.entry)
@@ -826,6 +830,10 @@ class ColorSchemeManagerWindow(forms.WPFWindow):
 
         self._invalidate_index()
         self._reload_rows()
+
+        if not tx.committed:
+            self.set_status("Revit deshizo la limpieza del Color Scheme.")
+            return
 
         if blocked:
             show_alert(

@@ -46,7 +46,7 @@ let busyCount = 0;
 function busy(on) {
   busyCount += on ? 1 : -1;
   $('#status').classList.toggle('busy', busyCount > 0);
-  document.querySelectorAll('[data-act],[data-fix]').forEach(b => { b.disabled = busyCount > 0 || b.dataset.off === '1'; });
+  document.querySelectorAll('[data-act],[data-fix],#btn-scan').forEach(b => { b.disabled = busyCount > 0 || b.dataset.off === '1'; });
 }
 async function run(action, payload, okMsg) {
   busy(true);
@@ -118,6 +118,8 @@ function matches(it) {
 }
 const filtered = () => S.items.filter(matches);
 const activeItems = () => filtered().filter(it => S.active === '*' || it.d === S.active);
+// Si hay warnings marcados, la corrección automática toca solo esos.
+const fixTargets = () => activeItems().filter(it => !it.accepted && (!S.checked.size || S.checked.has(it.i)));
 function checkedIds() {
   const ids = new Set();
   S.items.forEach(it => { if (S.checked.has(it.i)) idsOf(it).forEach(id => ids.add(id)); });
@@ -290,15 +292,21 @@ function renderExplain(items) {
   }
   const g = S.groups.find(x => x.d === S.active);
   const r = g.rule, pr = PRIORITY[r.prio];
-  const fixable = items.filter(it => !it.accepted);
-  const fix = r.autofix ? `<div class="fixbox"><button class="primary" data-fix="${r.autofix}" ${fixable.length ? '' : 'data-off="1" disabled'}>
-      ${ICONS.wand}${r.autofix === 'duplicates' ? 'Eliminar duplicados' : 'Eliminar líneas contenidas'} (${fmt(fixable.length)})</button>
-      <span class="muted">Corrección automática sobre los ${fmt(fixable.length)} warnings filtrados de este tipo. Se deshace con Ctrl+Z en Revit.</span></div>` : '';
+  const fix = r.autofix ? '<div class="fixbox" id="fixbox"></div>' : ''; // lo llena renderFixbox
   return `<div class="explain"><div class="schema">${SCHEMAS[r.schema]}</div><div>
     <h2>${esc(titleOf(g))}<span class="pill" style="background:${pr.color}">Prioridad ${pr.label.toLowerCase()}</span></h2>
     <div class="desc">${esc(g.d)}</div>
     <div class="why"><b style="font-weight:400">Por qué importa:</b> ${esc(r.why)}</div>
     <b style="font-weight:400">Cómo resolverlo:</b><ol>${r.fix.map(f => `<li>${esc(f)}</li>`).join('')}</ol>${fix}</div></div>`;
+}
+
+function renderFixbox() {
+  const box = $('#fixbox'), g = S.groups.find(x => x.d === S.active);
+  if (!box || !g || !g.rule.autofix) return;
+  const n = fixTargets().length;
+  box.innerHTML = `<button class="primary" data-fix="${g.rule.autofix}" ${n ? '' : 'data-off="1"'} ${n && !busyCount ? '' : 'disabled'}>
+      ${ICONS.wand}${g.rule.autofix === 'duplicates' ? 'Eliminar duplicados' : 'Eliminar líneas contenidas'} (${fmt(n)})</button>
+      <span class="muted">${S.checked.size ? 'Solo los warnings marcados en la tabla' : 'Todos los warnings en lista de este tipo; marca algunos para limitarlo'}. Se deshace con Ctrl+Z en Revit.</span>`;
 }
 
 function renderDetail() {
@@ -327,6 +335,7 @@ function renderActionbar() {
   const nWarn = S.checked.size, ids = checkedIds();
   $('#sel-count').innerHTML = nWarn ? `<b style="font-weight:400">${fmt(nWarn)}</b> warnings · ${fmt(ids.length)} elementos` : '<span class="muted">Marca warnings en la tabla</span>';
   document.querySelectorAll('[data-needs-sel]').forEach(b => { b.dataset.off = nWarn ? '0' : '1'; b.disabled = !nWarn || busyCount > 0; });
+  renderFixbox();
 }
 
 function renderAll() {
@@ -335,6 +344,7 @@ function renderAll() {
 
 // --- Acciones --------------------------------------------------------------------
 async function scan() {
+  if (busyCount) return; // ya hay un análisis o una acción en curso
   const data = await run('scan');
   if (!data) return;
   ingest(data);
@@ -363,7 +373,7 @@ async function onAction(name) {
   if (name === 'reset') return run('reset_view', {}, r => `Vista «${r.view}» restablecida`);
   if (name === 'colorize') {
     const groups = { high: new Set(), medium: new Set(), low: new Set() };
-    filtered().filter(it => !it.accepted).forEach(it => idsOf(it).forEach(id => groups[it.prio].add(id)));
+    activeItems().filter(it => !it.accepted).forEach(it => idsOf(it).forEach(id => groups[it.prio].add(id)));
     const payload = {};
     PRIOS.forEach(p => { payload[p] = [...groups[p]]; });
     return run('colorize', payload, r => `${fmt(r.count)} elementos coloreados por prioridad en «${r.view}»`);
@@ -386,11 +396,13 @@ async function onAction(name) {
 }
 
 async function onFix(kind) {
-  const groups = activeItems().filter(it => !it.accepted).map(it => it.f);
+  const groups = fixTargets().map(it => it.f);
+  if (!groups.length) return;
+  const scope = S.checked.size ? 'los warnings marcados' : 'todos los warnings en lista de este tipo';
   const count = kind === 'duplicates' ? groups.reduce((n, g) => n + g.length - 1, 0) : groups.length;
   const text = kind === 'duplicates'
-    ? `Se eliminarán ${count} elementos duplicados (se conserva el de menor ID de cada grupo). Sus etiquetas y cotas se borran con ellos.`
-    : `Se revisarán ${count} pares de líneas y se eliminará la línea contenida dentro de otra. Las superposiciones parciales no se tocan.`;
+    ? `Se eliminarán ${count} elementos duplicados de ${scope} (se conserva el de menor ID de cada grupo). Sus etiquetas y cotas se borran con ellos.`
+    : `Se revisarán ${count} pares de líneas de ${scope} y se eliminará la línea contenida dentro de otra. Las superposiciones parciales no se tocan.`;
   if (!confirm(text + '\n\nSe puede deshacer con Ctrl+Z en Revit. ¿Continuar?')) return;
   const r = await run(kind === 'duplicates' ? 'fix_duplicates' : 'fix_overlap_lines', { groups, description: S.active });
   if (!r) return;
@@ -422,7 +434,7 @@ function exportCsv() {
     return /[";\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
   };
   const rows = [cols];
-  filtered().forEach(it => {
+  activeItems().forEach(it => {
     const add = (id, role) => {
       const e = info(id) || {};
       rows.push([PRIORITY[it.prio].label, it.rule.group, it.d, it.accepted ? 'Sí' : 'No', id, role, e.cat || '', e.name || '', e.level || '', e.view || '', e.ws || '', e.creator || '', e.editor || '']);
@@ -450,6 +462,9 @@ document.addEventListener('click', e => {
   if (!t || t.disabled) return;
   const d = t.dataset;
   if (d.type !== undefined) { S.active = d.type; S.checked.clear(); S.limit = ROW_STEP; renderTypesChart(); renderSidebar(); renderDetail(); }
+  else if (d.prio && t.closest('#chart-prio')) { // gráfico: solo esa prioridad; otro clic, todas
+    S.prio = new Set(S.prio.size === 1 && S.prio.has(d.prio) ? PRIOS : [d.prio]); renderFiltered();
+  }
   else if (d.prio) { S.prio.has(d.prio) ? S.prio.delete(d.prio) : S.prio.add(d.prio); if (!S.prio.size) S.prio = new Set(PRIOS); renderFiltered(); }
   else if (d.facet !== undefined) {
     const same = S.facet && S.facet.kind === S.dist && S.facet.value === d.facet;

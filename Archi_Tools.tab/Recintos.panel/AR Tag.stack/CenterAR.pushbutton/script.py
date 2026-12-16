@@ -4,6 +4,7 @@ __doc__ = "Centra el punto de ubicacion de las habitaciones y areas seleccionada
 
 import math
 from pyrevit import revit, forms
+from archi_common import checked_transaction
 from Autodesk.Revit.DB import (
     SpatialElement, SpatialElementBoundaryOptions,
     SpatialElementBoundaryLocation, XYZ
@@ -136,7 +137,7 @@ if not spatial_elements:
         title="Seleccion Vacia"
     )
 else:
-    with revit.Transaction("ARCH - Center Rooms and Areas"):
+    with checked_transaction(revit.doc, "ARCH - Center Rooms and Areas") as tx:
         count = 0
         for element in spatial_elements:
             result = get_safe_center(element)
@@ -147,4 +148,7 @@ else:
                 loc.Point = XYZ(result[0], result[1], loc.Point.Z)
                 count += 1
 
-    forms.toast("Centrados: {} elemento(s).".format(count))
+    if not tx.committed:
+        forms.alert(u"Revit deshizo los cambios ({}). No se centró ningún elemento.".format(tx.status))
+    else:
+        forms.toast("Centrados: {} elemento(s).".format(count))

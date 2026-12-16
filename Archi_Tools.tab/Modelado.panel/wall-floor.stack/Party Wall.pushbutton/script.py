@@ -6,6 +6,7 @@ import math
 
 from pyrevit import revit, DB, UI, forms
 from pyrevit import script
+from archi_common import eid
 from archi_common.geometry import sort_curves
 
 clr.AddReference('RevitAPIUI')
@@ -29,7 +30,9 @@ class LineSelectionFilter(ISelectionFilter):
 
 class HostSelectionFilter(ISelectionFilter):
     def AllowElement(self, elem):
-        cat_id = elem.Category.Id.IntegerValue
+        if not elem or not elem.Category:
+            return False
+        cat_id = eid(elem.Category.Id)
         return cat_id in [int(DB.BuiltInCategory.OST_Toposolid), 
                           int(DB.BuiltInCategory.OST_Floors),
                           int(DB.BuiltInCategory.OST_Topography)]
@@ -86,22 +89,26 @@ def get_points_along_curves(curves, distance, justification="Inicio"):
                 
     return points
 
-def get_elevation_at_point(point, host_elem, view3d):
-    start_pt = DB.XYZ(point.X, point.Y, point.Z + 1000.0)
+def get_elevation_at_point(point, host_elem, view3d, ray_start_z=None):
+    if ray_start_z is None:
+        bb = host_elem.get_BoundingBox(None)
+        ray_start_z = (bb.Max.Z + 100.0) if bb else (point.Z + 1000.0)
+    start_z = max(ray_start_z, point.Z + 100.0)
+    start_pt = DB.XYZ(point.X, point.Y, start_z)
     direction = DB.XYZ(0, 0, -1)
-    
+
     from System.Collections.Generic import List
     id_list = List[DB.ElementId]()
     id_list.Add(host_elem.Id)
-    
+
     intersector = DB.ReferenceIntersector(id_list, DB.FindReferenceTarget.Face, view3d)
-    
+
     context = intersector.FindNearest(start_pt, direction)
     if context:
         ref_pt = context.GetReference().GlobalPoint
-        return ref_pt.Z
-    
-    return point.Z
+        return ref_pt.Z, True
+
+    return point.Z, False
 
 def get_angle_at_point(i, points):
     if len(points) < 2:
@@ -271,37 +278,47 @@ class PartyWallWindow(forms.WPFWindow):
             if not selected_col_type.IsActive:
                 selected_col_type.Activate()
         
+        host_bb = self.host_elem.get_BoundingBox(None)
+        ray_start_z = (host_bb.Max.Z + 100.0) if host_bb else None
+        miss_count = 0
+        wall_errors = []
+        col_errors = []
+
         with revit.TransactionGroup("Party Wall Generation"):
             with revit.Transaction("Create Party Wall Components"):
-                
+
                 elevations = []
                 for pt in points:
-                    z = get_elevation_at_point(pt, self.host_elem, view3d)
+                    z, hit = get_elevation_at_point(pt, self.host_elem, view3d, ray_start_z=ray_start_z)
+                    if not hit:
+                        miss_count += 1
                     elevations.append(z)
-                    
+
                 # Calculate Wall bases and tops
                 wall_bases = []
                 wall_tops = []
-                
+
                 for i in range(len(points) - 1):
                     pt_start = points[i]
                     pt_end = points[i+1]
                     z_start = elevations[i]
                     z_end = elevations[i+1]
-                    
+
                     mid_pt = DB.XYZ((pt_start.X + pt_end.X)/2, (pt_start.Y + pt_end.Y)/2, (pt_start.Z + pt_end.Z)/2)
-                    z_mid = get_elevation_at_point(mid_pt, self.host_elem, view3d)
-                    
+                    z_mid, mid_hit = get_elevation_at_point(mid_pt, self.host_elem, view3d, ray_start_z=ray_start_z)
+                    if not mid_hit:
+                        miss_count += 1
+
                     z_max = max(z_start, z_end, z_mid)
                     wall_bases.append(z_max)
                     wall_tops.append(z_max + height_feet)
-                
+
                 # Create Walls
                 for i in range(len(points) - 1):
                     pt_start = points[i]
                     pt_end = points[i+1]
                     wall_line = DB.Line.CreateBound(DB.XYZ(pt_start.X, pt_start.Y, 0), DB.XYZ(pt_end.X, pt_end.Y, 0))
-                    
+
                     try:
                         wall = DB.Wall.Create(doc, wall_line, selected_wall_type.Id, base_level.Id, height_feet, 0.0, False, False)
                         base_offset_wall = wall.get_Parameter(DB.BuiltInParameter.WALL_BASE_OFFSET)
@@ -311,12 +328,12 @@ class PartyWallWindow(forms.WPFWindow):
                         if unconnected_height:
                             unconnected_height.Set(wall_tops[i] - wall_bases[i])
                     except Exception as e:
-                        print("Error al crear muro: ", e)
-                
+                        wall_errors.append(u"Tramo {}: {}".format(i + 1, e))
+
                 # Create Columns
                 for i in range(len(points)):
                     pt = points[i]
-                    
+
                     if i == 0:
                         col_base = wall_bases[0]
                         col_top = wall_tops[0]
@@ -326,15 +343,15 @@ class PartyWallWindow(forms.WPFWindow):
                     else:
                         col_base = min(wall_bases[i-1], wall_bases[i])
                         col_top = max(wall_tops[i-1], wall_tops[i])
-                        
+
                     location = DB.XYZ(pt.X, pt.Y, col_base)
                     try:
                         col = doc.Create.NewFamilyInstance(location, selected_col_type, base_level, DB.Structure.StructuralType.NonStructural)
-                        
+
                         base_offset_param = col.get_Parameter(DB.BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM)
                         if base_offset_param:
                             base_offset_param.Set(col_base - base_level.Elevation)
-                            
+
                         # Column top
                         top_offset_param = col.get_Parameter(DB.BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM)
                         if top_offset_param:
@@ -346,7 +363,7 @@ class PartyWallWindow(forms.WPFWindow):
                                     top_offset_param.Set(col_top - top_lvl.Elevation)
                             else:
                                 top_offset_param.Set(col_top - base_level.Elevation)
-                                
+
                         # Rotate column
                         angle = get_angle_at_point(i, points)
                         if angle != 0.0:
@@ -354,10 +371,30 @@ class PartyWallWindow(forms.WPFWindow):
                             axis_end = DB.XYZ(pt.X, pt.Y, col_base + 10.0)
                             axis = DB.Line.CreateBound(axis_start, axis_end)
                             DB.ElementTransformUtils.RotateElement(doc, col.Id, axis, angle)
-                            
+
                     except Exception as e:
-                        print("Error al crear columna: ", e)
-                            
+                        col_errors.append(u"Pilar {}: {}".format(i + 1, e))
+
+        warnings = []
+        if miss_count > 0:
+            warnings.append(
+                u"{} punto(s) no interceptaron el terreno (se usó la altura de la línea).".format(miss_count)
+            )
+        if wall_errors:
+            warnings.append(u"Errores al crear muros ({}):\n  - {}".format(
+                len(wall_errors), u"\n  - ".join(wall_errors[:10])
+            ))
+        if col_errors:
+            warnings.append(u"Errores al crear pilares ({}):\n  - {}".format(
+                len(col_errors), u"\n  - ".join(col_errors[:10])
+            ))
+        if warnings:
+            forms.alert(
+                u"Party Wall terminó con avisos:\n\n" + u"\n\n".join(warnings),
+                title="Party Wall",
+                exitscript=False,
+            )
+
         self.Close()
 
 if __name__ == '__main__':

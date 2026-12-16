@@ -15,6 +15,7 @@ import Autodesk.Revit.DB as DB
 import Autodesk.Revit.Exceptions
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 from pyrevit import revit, forms, script
+from archi_common import eid
 from archi_common.geometry import extract_solids
 from System.Collections.Generic import List
 
@@ -82,7 +83,7 @@ class TopoFloorSelectionFilter(ISelectionFilter):
     """Filtra la selección permitiendo únicamente Suelos (Floors) y Toposólidos (Toposolids)."""
     def AllowElement(self, elem):
         if elem and elem.Category:
-            cat_id = elem.Category.Id.IntegerValue
+            cat_id = eid(elem.Category.Id)
             return cat_id in [int(DB.BuiltInCategory.OST_Floors), int(DB.BuiltInCategory.OST_Toposolid)]
         return False
 
@@ -211,7 +212,7 @@ def main():
         new_group = doc.Create.NewGroup(group_elements_ids)
         if new_group:
             elem_name = selected_element.Name
-            elem_id_str = str(selected_element.Id.IntegerValue)
+            elem_id_str = str(eid(selected_element.Id))
             clean_name = sanitize_group_name(elem_name)
             base_group_name = "TraceSection_{}_{}".format(clean_name, elem_id_str)
             

@@ -171,6 +171,9 @@ def main():
     # D. Segmentación de Huellas de Muro y Extracción de Vano
     wall_solids_to_subtract = []
     door_solids_to_add = [] # NEW: Explicitly add door areas to guarantee continuity
+    curved_walls_skipped = 0
+    failed_door_unions = 0
+    failed_wall_cuts = 0
     
     if len(walls) > 10:
         pb = forms.ProgressBar(title="Procesando Muros y Puertas...")
@@ -187,6 +190,7 @@ def main():
         wall_curve = loc.Curve
         # Solo procesamos muros rectos para la sustracción segmentada
         if not isinstance(wall_curve, Line):
+            curved_walls_skipped += 1
             continue
             
         wall_curve_z0 = project_curve_to_z0(wall_curve)
@@ -307,15 +311,15 @@ def main():
     for d_solid in door_solids_to_add:
         try:
             final_floor_solid = BooleanOperationsUtils.ExecuteBooleanOperation(final_floor_solid, d_solid, BooleanOperationsType.Union)
-        except:
-            pass
+        except Exception:
+            failed_door_unions += 1
             
     # SEGUNDO: Restamos (Difference) los muros segmentados
     for w_solid in wall_solids_to_subtract:
         try:
             final_floor_solid = BooleanOperationsUtils.ExecuteBooleanOperation(final_floor_solid, w_solid, BooleanOperationsType.Difference)
-        except:
-            pass
+        except Exception:
+            failed_wall_cuts += 1
 
     # Extraer bucles finales
     final_loops = get_bottom_curveloops_from_solid(final_floor_solid)
@@ -332,27 +336,49 @@ def main():
     level_id = floor.LevelId
 
     with revit.TransactionGroup("Floor Silhouette"):
+        t = DB.Transaction(doc, "Crear Nuevo Suelo")
         try:
-            t = DB.Transaction(doc, "Crear Nuevo Suelo")
             t.Start()
-            
+
             try:
                 new_floor = Floor.Create(doc, list_loops, floor_type_id, level_id)
             except Exception as e:
                 t.RollBack()
-                forms.alert("Fallo al crear el nuevo suelo: {}".format(e), exitscript=True)
+                forms.alert(u"Fallo al crear el nuevo suelo: {}".format(e), exitscript=True)
                 return
-                
+
             failed = copy_parameters(floor, new_floor)
             doc.Delete(floor.Id)
-            
-            t.Commit()
+
+            status = t.Commit()
+            if status != DB.TransactionStatus.Committed:
+                forms.alert(u"Revit no confirmó la transacción ({}). El suelo no fue modificado.".format(status))
+                return
+
+            warnings = []
+            if curved_walls_skipped:
+                warnings.append(u"Muros curvos omitidos (solo se cortan muros rectos): {}".format(curved_walls_skipped))
+            if failed_door_unions:
+                warnings.append(u"Vanos de puerta que no se pudieron unir al suelo: {}".format(failed_door_unions))
+            if failed_wall_cuts:
+                warnings.append(u"Cortes de muro omitidos por error booleano: {}".format(failed_wall_cuts))
             if failed:
-                forms.alert(u"Suelo recreado, pero estos parámetros no se pudieron copiar del original:\n\n" + u"\n".join(failed))
+                warnings.append(u"Parámetros que no se pudieron copiar del original:\n  - " + u"\n  - ".join(failed))
+
+            if warnings:
+                forms.alert(
+                    u"Suelo recreado con observaciones:\n\n" + u"\n\n".join(warnings),
+                    title="Floor Silhouette",
+                )
             else:
-                forms.toast("Silueta optimizada: Muros contorneados y pasos de puertas respetados.", title="Éxito")
+                forms.toast(u"Silueta optimizada: Muros contorneados y pasos de puertas respetados.", title=u"Éxito")
         except Exception as ex:
-            forms.alert("Error inesperado durante la transacción: {}".format(ex))
+            try:
+                if t.HasStarted():
+                    t.RollBack()
+            except Exception:
+                pass
+            forms.alert(u"Error inesperado durante la transacción: {}".format(ex))
 
 if __name__ == '__main__':
     main()

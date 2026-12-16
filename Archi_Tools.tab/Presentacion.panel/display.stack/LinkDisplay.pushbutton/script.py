@@ -9,6 +9,7 @@ Por eso el flujo es: configurar UN link de referencia a mano y replicarlo.
 """
 
 from pyrevit import revit, DB, forms, script
+from archi_common import eid
 from System import TimeSpan
 from System.Windows.Controls import CheckBox
 from System.Windows.Threading import DispatcherTimer
@@ -154,7 +155,7 @@ class LinkDisplayWindow(forms.WPFWindow):
         self.view_checked = {}
         self.link_checked = {}
         if not self.active_view.IsTemplate:
-            self.view_checked[self.active_view.Id.IntegerValue] = True
+            self.view_checked[eid(self.active_view.Id)] = True
 
         self.populate_sources()
         self.populate_links()
@@ -196,7 +197,7 @@ class LinkDisplayWindow(forms.WPFWindow):
     def populate_links(self):
         self.links_lb.Items.Clear()
         for link in self.links:
-            link_id = link.Id.IntegerValue
+            link_id = eid(link.Id)
             if link_id not in self.link_checked:
                 self.link_checked[link_id] = True
             mode = get_mode_text(self.active_view, link.Id)
@@ -220,8 +221,8 @@ class LinkDisplayWindow(forms.WPFWindow):
                 continue
             checkbox = CheckBox()
             checkbox.Content = view_label(view)
-            checkbox.Tag = view.Id.IntegerValue
-            checkbox.IsChecked = self.view_checked.get(view.Id.IntegerValue, False)
+            checkbox.Tag = eid(view.Id)
+            checkbox.IsChecked = self.view_checked.get(eid(view.Id), False)
             checkbox.Checked += self.on_view_toggled
             checkbox.Unchecked += self.on_view_toggled
             self.views_lb.Items.Add(checkbox)
@@ -258,12 +259,12 @@ class LinkDisplayWindow(forms.WPFWindow):
 
     def get_checked_links(self):
         checked_ids = set(link_id for link_id, on in self.link_checked.items() if on)
-        return [l for l in self.links if l.Id.IntegerValue in checked_ids]
+        return [l for l in self.links if eid(l.Id) in checked_ids]
 
     def get_checked_views(self):
         checked_ids = set(view_id for view_id, on in self.view_checked.items() if on)
         all_views = list(self.views) + list(self.templates)
-        return [v for v in all_views if v.Id.IntegerValue in checked_ids]
+        return [v for v in all_views if eid(v.Id) in checked_ids]
 
     def update_src_mode(self, sender, args):
         src_view, src_link = self.get_src_view(), self.get_src_link()
@@ -313,7 +314,7 @@ class LinkDisplayWindow(forms.WPFWindow):
             for link in tgt_links:
                 remap_id, error, warning = resolve_linked_view_remap(
                     src_view, src_link, link)
-                remaps[link.Id.IntegerValue] = (remap_id, error)
+                remaps[eid(link.Id)] = (remap_id, error)
                 if warning:
                     warnings.append((link, warning))
 
@@ -328,7 +329,7 @@ class LinkDisplayWindow(forms.WPFWindow):
                             if self.apply_reset(view, link, failures):
                                 applied += 1
                             continue
-                        remap_id, error = remaps[link.Id.IntegerValue]
+                        remap_id, error = remaps[eid(link.Id)]
                         if error:
                             failures.append((view, link, error))
                             continue

@@ -9,6 +9,7 @@ import System
 from pyrevit import revit, DB, UI, forms, script
 from pyrevit.forms import WPFWindow
 from System.Collections.Generic import List
+from archi_common import eid
 
 def to_xyz_list(pts):
     lst = List[DB.XYZ]()
@@ -21,13 +22,13 @@ app = doc.Application
 
 class WallSelectionFilter(UI.Selection.ISelectionFilter):
     def AllowElement(self, elem):
-        return elem.Category and elem.Category.Id.IntegerValue == int(DB.BuiltInCategory.OST_Walls)
+        return elem.Category and eid(elem.Category.Id) == int(DB.BuiltInCategory.OST_Walls)
     def AllowReference(self, ref, pos):
         return False
 
 class ToposolidSelectionFilter(UI.Selection.ISelectionFilter):
     def AllowElement(self, elem):
-        return elem.Category and elem.Category.Id.IntegerValue == int(DB.BuiltInCategory.OST_Toposolid)
+        return elem.Category and eid(elem.Category.Id) == int(DB.BuiltInCategory.OST_Toposolid)
     def AllowReference(self, ref, pos):
         return False
 
@@ -85,73 +86,90 @@ class TopocutWindow(WPFWindow):
     def CloseButton_Click(self, sender, e):
         self.Close()
 
-def get_toposolid_z_at_point(toposolids, pt):
-    highest_z = [None]
-    
+def extract_toposolid_cache(toposolids):
+    """Extrae una sola vez las caras solidas y el rango Z de cada Toposolid."""
+    cache = []
+    opts = DB.Options()
+    opts.ComputeReferences = True
+
+    def collect_faces(geom_obj, faces_out):
+        if isinstance(geom_obj, DB.Solid) and geom_obj.Faces.Size > 0:
+            for face in geom_obj.Faces:
+                faces_out.append(face)
+        elif isinstance(geom_obj, DB.GeometryInstance):
+            inst_geom = geom_obj.GetInstanceGeometry()
+            for obj in inst_geom:
+                collect_faces(obj, faces_out)
+
     for toposolid in toposolids:
-        opts = DB.Options()
-        opts.ComputeReferences = True
         geom_elem = toposolid.get_Geometry(opts)
-        if not geom_elem: continue
-        
+        if not geom_elem:
+            continue
+        faces = []
+        for obj in geom_elem:
+            collect_faces(obj, faces)
+        if not faces:
+            continue
         bb = toposolid.get_BoundingBox(None)
         if bb:
-            max_z = bb.Max.Z + 1000.0
-            min_z = bb.Min.Z - 1000.0
+            z_range = (bb.Min.Z - 1000.0, bb.Max.Z + 1000.0)
+        else:
+            z_range = None
+        cache.append((faces, z_range))
+    return cache
+
+
+def get_toposolid_z_at_point(topo_cache, pt):
+    highest_z = None
+
+    for faces, z_range in topo_cache:
+        if z_range is not None:
+            min_z, max_z = z_range
         else:
             max_z = pt.Z + 5000.0
             min_z = pt.Z - 5000.0
-            
+
         p1 = DB.XYZ(pt.X, pt.Y, max_z)
         p2 = DB.XYZ(pt.X, pt.Y, min_z)
         try:
             ray = DB.Line.CreateBound(p1, p2)
         except Exception:
             continue
-    
-        def process_geometry(geom_obj):
-            if isinstance(geom_obj, DB.Solid) and geom_obj.Faces.Size > 0:
-                for face in geom_obj.Faces:
-                    hit_found = False
-                    
-                    try:
-                        res = face.Intersect(ray)
-                        status = res[0] if isinstance(res, tuple) else res
-                        results = res[1] if isinstance(res, tuple) and len(res) > 1 else None
-                        if status == DB.SetComparisonResult.Overlap and results:
-                            for i in range(results.Size):
-                                hit_z = results.get_Item(i).XYZPoint.Z
-                                if highest_z[0] is None or hit_z > highest_z[0]:
-                                    highest_z[0] = hit_z
-                            hit_found = True
-                    except Exception:
-                        pass
-                        
-                    if hit_found: continue
-                    
-                    try:
-                        res_array = clr.Reference[DB.IntersectionResultArray]()
-                        res = face.Intersect(ray, res_array)
-                        if res == DB.SetComparisonResult.Overlap and res_array.Value:
-                            for i in range(res_array.Value.Size):
-                                hit_z = res_array.Value.get_Item(i).XYZPoint.Z
-                                if highest_z[0] is None or hit_z > highest_z[0]:
-                                    highest_z[0] = hit_z
-                            hit_found = True
-                    except Exception:
-                        pass
-                        
-            elif isinstance(geom_obj, DB.GeometryInstance):
-                inst_geom = geom_obj.GetInstanceGeometry()
-                for obj in inst_geom:
-                    process_geometry(obj)
 
-        for obj in geom_elem:
-            process_geometry(obj)
-            
-    return highest_z[0]
+        for face in faces:
+            hit_found = False
 
-def create_void_solid_for_wall(wall, toposolids, offset_m):
+            try:
+                res = face.Intersect(ray)
+                status = res[0] if isinstance(res, tuple) else res
+                results = res[1] if isinstance(res, tuple) and len(res) > 1 else None
+                if status == DB.SetComparisonResult.Overlap and results:
+                    for i in range(results.Size):
+                        hit_z = results.get_Item(i).XYZPoint.Z
+                        if highest_z is None or hit_z > highest_z:
+                            highest_z = hit_z
+                    hit_found = True
+            except Exception:
+                pass
+
+            if hit_found:
+                continue
+
+            try:
+                res_array = clr.Reference[DB.IntersectionResultArray]()
+                res = face.Intersect(ray, res_array)
+                if res == DB.SetComparisonResult.Overlap and res_array.Value:
+                    for i in range(res_array.Value.Size):
+                        hit_z = res_array.Value.get_Item(i).XYZPoint.Z
+                        if highest_z is None or hit_z > highest_z:
+                            highest_z = hit_z
+            except Exception:
+                pass
+
+    return highest_z
+
+
+def create_void_solid_for_wall(wall, topo_cache, offset_m):
     offset_ft = offset_m / 0.3048
     loc_curve = wall.Location.Curve
     if not loc_curve:
@@ -365,27 +383,53 @@ def execute_cut(walls, toposolids, offset_m):
             
         success_count = 0
         fail_count = 0
-        
+        topo_cache = extract_toposolid_cache(toposolids)
+        import tempfile
+        import uuid
+
         for wall in walls:
-            solid = create_void_solid_for_wall(wall, toposolids, offset_m)
+            solid = create_void_solid_for_wall(wall, topo_cache, offset_m)
             if not solid: continue
-            
+
             fam_doc = app.NewFamilyDocument(template_path)
             if not fam_doc: continue
-            
-            with DB.Transaction(fam_doc, "Create Void") as t_fam:
-                t_fam.Start()
-                allow_cut_param = fam_doc.OwnerFamily.get_Parameter(DB.BuiltInParameter.FAMILY_ALLOW_CUT_WITH_VOIDS)
-                if allow_cut_param: allow_cut_param.Set(1)
-                
-                freeform = DB.FreeFormElement.Create(fam_doc, solid)
-                param = freeform.get_Parameter(DB.BuiltInParameter.ELEMENT_IS_CUTTING)
-                if param: param.Set(1)
-                
-                t_fam.Commit()
-                
-            family = fam_doc.LoadFamily(doc, FamilyLoadOption())
-            fam_doc.Close(False)
+
+            wall_id_num = eid(wall.Id)
+            tmp_rfa = os.path.join(
+                tempfile.gettempdir(),
+                "WallTopocut_{}_{}.rfa".format(wall_id_num, uuid.uuid4().hex[:8]),
+            )
+            family = None
+            try:
+                with DB.Transaction(fam_doc, "Create Void") as t_fam:
+                    t_fam.Start()
+                    allow_cut_param = fam_doc.OwnerFamily.get_Parameter(DB.BuiltInParameter.FAMILY_ALLOW_CUT_WITH_VOIDS)
+                    if allow_cut_param: allow_cut_param.Set(1)
+
+                    freeform = DB.FreeFormElement.Create(fam_doc, solid)
+                    param = freeform.get_Parameter(DB.BuiltInParameter.ELEMENT_IS_CUTTING)
+                    if param: param.Set(1)
+
+                    t_fam.Commit()
+
+                save_opts = DB.SaveAsOptions()
+                save_opts.OverwriteExistingFile = True
+                fam_doc.SaveAs(tmp_rfa, save_opts)
+                family = fam_doc.LoadFamily(doc, FamilyLoadOption())
+            finally:
+                try:
+                    fam_doc.Close(False)
+                except Exception:
+                    pass
+                try:
+                    if os.path.exists(tmp_rfa):
+                        os.remove(tmp_rfa)
+                except Exception:
+                    pass
+
+            if not family:
+                fail_count += 1
+                continue
             
             with DB.Transaction(doc, "Aplicar Cortes") as t:
                 t.Start()

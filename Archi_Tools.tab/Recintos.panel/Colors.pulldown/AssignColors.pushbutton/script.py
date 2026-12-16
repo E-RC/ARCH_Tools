@@ -10,6 +10,7 @@ import os
 import sys
 
 from pyrevit import revit, DB, forms, script, framework
+from archi_common import eid, checked_transaction
 
 # palette.py vive junto a este script; el paquete archicolors, en
 # Colors.pulldown/lib/. pyRevit agrega ambas carpetas al search path por su
@@ -723,7 +724,7 @@ class AssignColorsWindow(forms.WPFWindow):
             label = scheme_label(s)
             if label in self._schemes_by_label:
                 # dos schemes pueden compartir nombre y parametro; el id desempata
-                label = "{}  [id {}]".format(label, s.Id.IntegerValue)
+                label = "{}  [id {}]".format(label, eid(s.Id))
             self._schemes_by_label[label] = s
             labels.append(label)
 
@@ -788,9 +789,13 @@ class AssignColorsWindow(forms.WPFWindow):
         if self._loading or self.current_scheme is None:
             return
         try:
-            with revit.Transaction("ARCH - Aplicar Color Scheme a la vista"):
+            with checked_transaction(doc, "ARCH - Aplicar Color Scheme a la vista") as tx:
                 doc.ActiveView.SetColorFillSchemeId(
                     get_category_id(self.current_bic), self.current_scheme.Id)
+            if not tx.committed:
+                self._refresh_apply_checkbox()
+                self.set_status("Revit deshizo la aplicacion del Color Scheme.")
+                return
         except Exception as ex:
             logger.debug("No se pudo aplicar el scheme a la vista: {}".format(ex))
             show_alert(
@@ -808,9 +813,13 @@ class AssignColorsWindow(forms.WPFWindow):
         if self._loading:
             return
         try:
-            with revit.Transaction("ARCH - Quitar Color Scheme de la vista"):
+            with checked_transaction(doc, "ARCH - Quitar Color Scheme de la vista") as tx:
                 doc.ActiveView.SetColorFillSchemeId(
                     get_category_id(self.current_bic), DB.ElementId.InvalidElementId)
+            if not tx.committed:
+                self._refresh_apply_checkbox()
+                self.set_status("Revit deshizo la accion.")
+                return
         except Exception as ex:
             logger.debug("No se pudo quitar el scheme de la vista: {}".format(ex))
             self._refresh_apply_checkbox()
@@ -954,13 +963,18 @@ class AssignColorsWindow(forms.WPFWindow):
 
         r, g, b = rgb
         changed = 0
-        with revit.Transaction("ARCH - Asignar color"):
+        with checked_transaction(doc, "ARCH - Asignar color") as tx:
             for row in targets:
                 if row.is_color(r, g, b):
                     continue
                 row.set_color(r, g, b)
                 self.current_scheme.UpdateEntry(row.entry)
                 changed += 1
+
+        if not tx.committed:
+            self._reload_rows()
+            self.set_status("Revit deshizo los cambios de color.")
+            return
 
         if changed == 0:
             self.set_status("{} ya tenia ese color.".format(targets[0].label)
@@ -1009,13 +1023,18 @@ class AssignColorsWindow(forms.WPFWindow):
             return
 
         changed = 0
-        with revit.Transaction("ARCH - Asignar trama"):
+        with checked_transaction(doc, "ARCH - Asignar trama") as tx:
             for row in targets:
                 if row.is_pattern(pattern_id):
                     continue
                 row.set_pattern(pattern_id)
                 self.current_scheme.UpdateEntry(row.entry)
                 changed += 1
+
+        if not tx.committed:
+            self._reload_rows()
+            self.set_status("Revit deshizo los cambios de trama.")
+            return
 
         name = fill_pattern_name(pattern_id)
         if changed == 0:
@@ -1069,7 +1088,7 @@ class AssignColorsWindow(forms.WPFWindow):
                 return
 
         changed = 0
-        with revit.Transaction("ARCH - Aplicar paleta"):
+        with checked_transaction(doc, "ARCH - Aplicar paleta") as tx:
             for i in range(apply_n):
                 r, g, b = colors[i]
                 row = self.rows[i]
@@ -1078,6 +1097,11 @@ class AssignColorsWindow(forms.WPFWindow):
                 row.set_color(r, g, b)
                 self.current_scheme.UpdateEntry(row.entry)
                 changed += 1
+
+        if not tx.committed:
+            self._reload_rows()
+            self.set_status("Revit deshizo la aplicacion de la paleta.")
+            return
 
         if changed == 0:
             self.set_status("La paleta ya coincidia con los colores actuales.")

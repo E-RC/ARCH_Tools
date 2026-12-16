@@ -18,6 +18,7 @@ import System.Windows
 
 from pyrevit import revit, DB, UI, forms, script
 from Autodesk.Revit.DB.Structure import StructuralType
+from archi_common import eid
 from archi_common.geometry import sort_curves
 
 logger = script.get_logger()
@@ -29,6 +30,44 @@ _state = {
     "action":  None,  # "execute" | "reselect_host" | "reselect_path" | "cancel"
     "params":  None,
 }
+
+
+def is_closed_path(curves, tol=1e-4):
+    """True si las curvas forman un recorrido cerrado (inicio y fin coinciden)."""
+    if not curves:
+        return False
+    if len(curves) == 1:
+        c = curves[0]
+        if not c.IsBound:
+            return True
+        return c.GetEndPoint(0).DistanceTo(c.GetEndPoint(1)) < tol
+    ordered, n_unlinked = sort_curves(curves)
+    if n_unlinked > 0 or not ordered:
+        return False
+    return ordered[0].GetEndPoint(0).DistanceTo(ordered[-1].GetEndPoint(1)) < tol
+
+
+def compute_count_positions(total_len, count, closed=False):
+    """Posiciones a lo largo de un recorrido para `count` copias."""
+    if count < 2:
+        return [0.0]
+    if closed:
+        step = total_len / float(count)
+        return [i * step for i in range(count)]
+    positions = [i * total_len / float(count - 1) for i in range(count)]
+    positions[-1] = total_len
+    return positions
+
+
+def compute_distance_positions(total_len, distance_ft, closed=False, tol=1e-4):
+    """Posiciones espaciadas por `distance_ft` a lo largo de un recorrido."""
+    positions = []
+    t = 0.0
+    limit = (total_len - tol) if closed else (total_len + 1e-9)
+    while t <= limit:
+        positions.append(min(t, total_len))
+        t += distance_ft
+    return positions
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -122,7 +161,7 @@ class PathArrayWindow(forms.WPFWindow):
 
         host = _state["host"]
         if host:
-            self.lblHostStatus.Text       = u"\u2714  {} (ID: {})".format(host.Name, host.Id.IntegerValue)
+            self.lblHostStatus.Text       = u"\u2714  {} (ID: {})".format(host.Name, eid(host.Id))
             self.lblHostStatus.Foreground = green
         else:
             self.lblHostStatus.Text       = u"\u2014  Sin seleccionar"
@@ -165,13 +204,19 @@ class PathArrayWindow(forms.WPFWindow):
                 if count < 2:
                     self.pnlDistInfo.Visibility = Collapsed
                     return
-                spacing_ft = total_ft / float(count - 1)
+                is_closed = is_closed_path(_state.get("curves"))
+                divisor = float(count) if is_closed else float(count - 1)
+                spacing_ft = total_ft / divisor
                 spacing_m  = self._ft_to_m(spacing_ft)
                 total_m    = self._ft_to_m(total_ft)
+                tail_text = (
+                    u"Recorrido cerrado (sin duplicar inicio/fin)"
+                    if is_closed
+                    else u"Primero en el inicio  \u2192  Ultimo en el final del recorrido"
+                )
                 self.lblDistInfo.Text = (
-                    u"{} copias  \u2022  Separacion: {:.3f} m  \u2022  Recorrido: {:.2f} m\n"
-                    u"Primero en el inicio  \u2192  Ultimo en el final del recorrido"
-                ).format(count, spacing_m, total_m)
+                    u"{} copias  \u2022  Separacion: {:.3f} m  \u2022  Recorrido: {:.2f} m\n{}"
+                ).format(count, spacing_m, total_m, tail_text)
                 self.pnlDistInfo.Visibility = Visible
             else:
                 self.pnlDistInfo.Visibility = Collapsed
@@ -212,10 +257,10 @@ class PathArrayWindow(forms.WPFWindow):
             # Reutilizar longitudes ya calculadas en _refresh_status (mismos valores, sin nuevo drift)
             lengths   = _state.get("curve_lengths") or [c.Length for c in _state["curves"]]
             total_len = sum(lengths)
-            # Posiciones absolutas: 0 → total_len exacto
-            positions = [i * total_len / float(count - 1) for i in range(count)]
-            positions[-1] = total_len  # ultimo siempre en el extremo exacto
-            spacing_m = self._ft_to_m(total_len / float(count - 1))
+            is_closed = is_closed_path(_state["curves"])
+            positions = compute_count_positions(total_len, count, closed=is_closed)
+            divisor   = float(count) if is_closed else float(count - 1)
+            spacing_m = self._ft_to_m(total_len / divisor)
             print("  Count mode: {} copias, separacion={:.4f} m, total={:.4f} ft".format(
                 count, spacing_m, total_len))
             print("  Pos[0]={:.6f}  Pos[-1]={:.6f}  total_len={:.6f}".format(
@@ -390,24 +435,22 @@ def run_array():
     print("  Longitud total (arco real): {:.4f} ft / {:.4f} m".format(total_arc_ft, total_arc_m))
 
     # ── 2. Generar lista de posiciones absolutas (en longitud de arco real) ───
+    is_closed = is_closed_path(curves)
     if mode == "count":
         count = len(params["positions"])
-        abs_positions = [i * total_arc_ft / float(count - 1) for i in range(count)]
-        abs_positions[-1] = total_arc_ft
+        abs_positions = compute_count_positions(total_arc_ft, count, closed=is_closed)
+        divisor = float(count) if is_closed else float(count - 1)
         try:
             spacing_m = DB.UnitUtils.ConvertFromInternalUnits(
-                total_arc_ft / float(count - 1), DB.UnitTypeId.Meters)
+                total_arc_ft / divisor, DB.UnitTypeId.Meters)
         except AttributeError:
             spacing_m = DB.UnitUtils.ConvertFromInternalUnits(
-                total_arc_ft / float(count - 1), DB.DisplayUnitType.DUT_METERS)
-        print("  Modo CANTIDAD: {} copias, separacion real = {:.4f} m".format(count, spacing_m))
+                total_arc_ft / divisor, DB.DisplayUnitType.DUT_METERS)
+        print("  Modo CANTIDAD: {} copias, separacion real = {:.4f} m{}".format(
+            count, spacing_m, " (cerrado)" if is_closed else ""))
     else:
         distance_ft   = params["distance_ft"]
-        abs_positions = []
-        t = 0.0
-        while t <= total_arc_ft + 1e-9:
-            abs_positions.append(min(t, total_arc_ft))
-            t += distance_ft
+        abs_positions = compute_distance_positions(total_arc_ft, distance_ft, closed=is_closed)
 
     print("  Insertar: {} posiciones | primera={:.4f} ultima={:.4f} ft".format(
         len(abs_positions), abs_positions[0], abs_positions[-1]))
@@ -427,6 +470,12 @@ def run_array():
 
         prev_tangent  = None
         host_consumed = False  # True cuando el host ya fue movido a posicion 0
+        host_initial_rot = 0.0
+        if hasattr(host_elem.Location, "Rotation"):
+            try:
+                host_initial_rot = float(host_elem.Location.Rotation)
+            except Exception:
+                host_initial_rot = 0.0
 
         for i, abs_t in enumerate(abs_positions):
             try:
@@ -447,12 +496,13 @@ def run_array():
                         delta = point - host_loc.Point
                         DB.ElementTransformUtils.MoveElement(
                             revit.doc, host_elem.Id, delta)
-                    # Rotar host si corresponde
+                    # Rotar host descontando su giro previo para igualarlo a las copias
                     if align:
-                        angle = math.atan2(tangent.Y, tangent.X)
-                        axis  = DB.Line.CreateBound(point, point + DB.XYZ.BasisZ)
-                        DB.ElementTransformUtils.RotateElement(
-                            revit.doc, host_elem.Id, axis, angle)
+                        angle = math.atan2(tangent.Y, tangent.X) - host_initial_rot
+                        if abs(angle) > 1e-9:
+                            axis  = DB.Line.CreateBound(point, point + DB.XYZ.BasisZ)
+                            DB.ElementTransformUtils.RotateElement(
+                                revit.doc, host_elem.Id, axis, angle)
                     continue
 
                 # Resto de posiciones: crear nuevas instancias
@@ -471,9 +521,14 @@ def run_array():
 
                 if align:
                     angle = math.atan2(tangent.Y, tangent.X)
-                    axis  = DB.Line.CreateBound(point, point + DB.XYZ.BasisZ)
+                    if abs(angle) > 1e-9:
+                        axis  = DB.Line.CreateBound(point, point + DB.XYZ.BasisZ)
+                        DB.ElementTransformUtils.RotateElement(
+                            revit.doc, inst.Id, axis, angle)
+                elif abs(host_initial_rot) > 1e-9:
+                    axis = DB.Line.CreateBound(point, point + DB.XYZ.BasisZ)
                     DB.ElementTransformUtils.RotateElement(
-                        revit.doc, inst.Id, axis, angle)
+                        revit.doc, inst.Id, axis, host_initial_rot)
 
             except Exception as ex:
                 print("  Error en t={:.3f}: {}".format(abs_t, ex))

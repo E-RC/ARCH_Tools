@@ -49,14 +49,17 @@ from System.Windows.Media import BrushConverter
 from Autodesk.Revit.UI import ExternalEvent, IExternalEventHandler
 
 import warnings_core
+from archi_common import identity
 
 BUNDLE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 WEB_DIR = os.path.join(BUNDLE_DIR, "web")
 VIRTUAL_HOST = "archiplan-warnings.local"
 START_PAGE = "https://{0}/index.html".format(VIRTUAL_HOST)
-WINDOW_KEY = "Archiplan.WarningsAnalyzer.Window"
-USER_DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ARCHIPLAN",
+# Archi_LAB y Archi_Tools conviven en Revit: cada una con su ventana y sus datos.
+WINDOW_KEY = identity.data_dir_name() + ".WarningsAnalyzer.Window"
+USER_DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                         identity.data_dir_name(),
                          "WarningsAnalyzer", "WebView2")  # fuera de carpetas sincronizadas
 
 
@@ -99,7 +102,8 @@ def _load_webview2():
 class AnalyzerWindow(Window):
 
     def __init__(self, uiapp):
-        self.Title = u"Warnings Analyzer · ARCHIPLAN"
+        self.Title = u"Warnings Analyzer · ARCHIPLAN" + (
+            u" · LAB" if identity.is_lab() else u"")
         self.closed = False
         self.Width, self.Height = 1440, 900
         self.MinWidth, self.MinHeight = 980, 640

@@ -10,6 +10,7 @@ import clr
 clr.AddReference("RevitAPI")
 from Autodesk.Revit import DB
 from archi_losas import geom
+from archi_common import eid
 from archi_common.failures import ResolveFailures
 
 BIP = DB.BuiltInParameter
@@ -31,7 +32,7 @@ def _leer(doc, losa):
     sk = doc.GetElement(losa.SketchId)
     lazos = [list(lz) for lz in sk.Profile]
     if not lazos or any(not isinstance(c, DB.Line) for lz in lazos for c in lz):
-        raise ValueError(u"La losa %d debe tener solo contornos de lineas rectas." % losa.Id.IntegerValue)
+        raise ValueError(u"La losa %d debe tener solo contornos de lineas rectas." % eid(losa.Id))
     todos = _ordenar([[(c.GetEndPoint(0).X, c.GetEndPoint(0).Y) for c in lz] for lz in lazos])
     pts, huecos = todos[0], todos[1:]
     z = lazos[0][0].GetEndPoint(0).Z
@@ -39,7 +40,7 @@ def _leer(doc, losa):
     pend = [e for e in pend if isinstance(e, DB.ModelCurve)
             and e.get_Parameter(BIP.CURVE_IS_SLOPE_DEFINING).AsInteger() == 1]
     if len(pend) != 1:
-        raise ValueError(u"La losa %d debe tener exactamente una linea que define la pendiente." % losa.Id.IntegerValue)
+        raise ValueError(u"La losa %d debe tener exactamente una linea que define la pendiente." % eid(losa.Id))
     c = pend[0].GeometryCurve
     return {"losa": losa, "sk": sk, "pts": pts, "huecos": huecos, "z": z, "plano": _plano_superior(doc, losa),
             "lin": pend[0], "a": (c.GetEndPoint(0).X, c.GetEndPoint(0).Y),
@@ -97,9 +98,9 @@ def calcular(doc, la, lb, valle=False):
     nuevo = {}
     for datos, lado in ((A, lado_a), (B, -lado_a)):
         mitad = _solido(geom.semiplano(recta, lado, (cx, cy)), z)
-        nuevo[datos["losa"].Id.IntegerValue] = _contorno(_bool(union, mitad, DB.BooleanOperationsType.Intersect))
+        nuevo[eid(datos["losa"].Id)] = _contorno(_bool(union, mitad, DB.BooleanOperationsType.Intersect))
     for d in (A, B):
-        d["nuevo"], d["huecos_nuevo"] = nuevo[d["losa"].Id.IntegerValue]
+        d["nuevo"], d["huecos_nuevo"] = nuevo[eid(d["losa"].Id)]
         d["lin_nueva"] = _tramo_pendiente(d)
     return A, B
 
@@ -119,7 +120,7 @@ def _tramo_pendiente(d):
                     mejor = (L, (k, i))
     if mejor is None:
         raise ValueError(u"La linea de pendiente de la losa %d quedaria fuera del nuevo contorno."
-                         % d["losa"].Id.IntegerValue)
+                         % eid(d["losa"].Id))
     return mejor[1]
 
 
@@ -172,7 +173,7 @@ def aplicar(doc, A, B):
         for d in (A, B):
             nuevo = _plano_superior(doc, doc.GetElement(d["losa"].Id))
             if max(abs(x - y) for x, y in zip(nuevo, d["plano"])) > TOL_PLANO:
-                raise ValueError(u"La pendiente de la losa %d cambio; se deshizo todo." % d["losa"].Id.IntegerValue)
+                raise ValueError(u"La pendiente de la losa %d cambio; se deshizo todo." % eid(d["losa"].Id))
     except Exception:
         g.RollBack()
         raise

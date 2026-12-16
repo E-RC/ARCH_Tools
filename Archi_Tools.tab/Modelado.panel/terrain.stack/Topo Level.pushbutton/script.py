@@ -3,6 +3,7 @@ import traceback
 from pyrevit import revit, DB, forms, script
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
 import Autodesk.Revit.Exceptions
+from archi_common import eid
 
 class TopoLevelDialog(forms.WPFWindow):
     def __init__(self, xaml_file_name):
@@ -28,7 +29,7 @@ def main():
     dest_elem = None
     if len(selected_elements) == 1:
         elem = selected_elements[0]
-        if elem.Category.Id.IntegerValue in [int(DB.BuiltInCategory.OST_Floors), int(DB.BuiltInCategory.OST_Toposolid)]:
+        if elem.Category and eid(elem.Category.Id) in [int(DB.BuiltInCategory.OST_Floors), int(DB.BuiltInCategory.OST_Toposolid)]:
             dest_elem = elem
 
     if not dest_elem:
@@ -62,7 +63,7 @@ def main():
 
     class TopoFloorFilter(ISelectionFilter):
         def AllowElement(self, elem):
-            return elem.Category.Id.IntegerValue in [int(DB.BuiltInCategory.OST_Floors), int(DB.BuiltInCategory.OST_Toposolid)]
+            return bool(elem.Category) and eid(elem.Category.Id) in [int(DB.BuiltInCategory.OST_Floors), int(DB.BuiltInCategory.OST_Toposolid)]
         def AllowReference(self, ref, point):
             return False
 
@@ -165,7 +166,11 @@ def main():
         dest_level = doc.GetElement(dest_elem.LevelId)
         level_elev = dest_level.Elevation if dest_level else 0.0
         
-        offset_param = dest_elem.get_Parameter(DB.BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM)
+        height_bip = DB.BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM
+        toposolid_cls = getattr(DB, "Toposolid", None)
+        if toposolid_cls is not None and isinstance(dest_elem, toposolid_cls):
+            height_bip = DB.BuiltInParameter.TOPOSOLID_HEIGHTABOVELEVEL_PARAM
+        offset_param = dest_elem.get_Parameter(height_bip)
         base_offset = offset_param.AsDouble() if offset_param else 0.0
         
         try:

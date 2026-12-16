@@ -3,6 +3,7 @@
 lineas de detalle agrupadas por vista, para que no se borren ni cambien al mover o reemplazar muros,
 muebles, etc. Volver a ejecutarlo actualiza la vista. La logica vive en freeze.py."""
 from pyrevit import revit, DB, forms, script
+from archi_common import checked_transaction
 
 import freeze
 
@@ -77,7 +78,7 @@ msg = (u"Se congelarán %d cotas lineales %s con líneas de detalle \"%s\".\n\n"
 if not forms.alert(msg, yes=True, no=True):
     script.exit()
 
-with revit.Transaction(u"Congelar cotas"):
+with checked_transaction(doc, u"Congelar cotas") as tx:
     done, failed, created = freeze.freeze_all(doc, view, dims, styles[style_name], keep) if dims else (0, [], [])
     # el reagrupado puede fallar (grupo tomado por otro usuario); no debe deshacer las cotas ya congeladas
     old = freeze.find_group(doc, view)
@@ -91,6 +92,10 @@ with revit.Transaction(u"Congelar cotas"):
         except Exception as ex:
             sub.RollBack()
             group_error = u"%s" % ex
+
+if not tx.committed:
+    forms.alert(u"Revit deshizo los cambios ({}). Ninguna cota fue congelada.".format(tx.status), title=u"Congelar cotas")
+    script.exit()
 
 if group_error is None:
     output.print_md(u"**Congelar cotas:** %d de %d congeladas. Grupo de la vista: %d líneas (%d borradas por no usarse)."

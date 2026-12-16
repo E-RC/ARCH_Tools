@@ -141,6 +141,37 @@ def _not_json(request):
                      status=415, code="json_required")
 
 
+def _document_key(doc):
+    """Clave de identidad del modelo activo: PathName o Title (igual que documentKeyOf)."""
+    if doc is None:
+        return None
+    return (doc.PathName or None) or (doc.Title or None)
+
+
+def _wrong_document(doc, request):
+    """409 si el cliente espera otro modelo al escribir; None si coincide o no se envio."""
+    if request is None:
+        return None
+    expected = None
+    try:
+        expected = http.query_str(request, "document", None)
+    except http.QueryParamsUnsupported:
+        expected = None
+    if not expected and isinstance(getattr(request, "data", None), dict):
+        expected = request.data.get("document") or None
+    if not expected:
+        return None
+    actual = _document_key(doc)
+    if actual != expected:
+        return http.fail(
+            "Revit switched to a different model. Reload the board before writing.",
+            status=409,
+            code="wrong_document",
+            detail="Expected '{0}', active is '{1}'.".format(expected, actual or "none"),
+        )
+    return None
+
+
 def _element_ids_from_body(request):
     """Extrae `element_ids` del body JSON de una peticion.
 
@@ -624,6 +655,9 @@ def register_routes(api):
             return refused
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, error = _editable_schedule(doc, schedule_id)
         if error is not None:
@@ -651,6 +685,9 @@ def register_routes(api):
         """
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, error = _editable_schedule(doc, schedule_id)
         if error is not None:
@@ -667,7 +704,7 @@ def register_routes(api):
 
     @api.route("/schedules/<int:schedule_id>/fields/<int:field_id>/",
                methods=["DELETE"])
-    def schedule_fields_remove(doc, schedule_id, field_id):
+    def schedule_fields_remove(doc, request, schedule_id, field_id):
         """Quita una columna del schedule.
 
         Ojo: en Revit un campo puede estar siendo usado por un filtro o
@@ -676,6 +713,9 @@ def register_routes(api):
         """
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, error = _editable_schedule(doc, schedule_id)
         if error is not None:
@@ -743,6 +783,9 @@ def register_routes(api):
         """
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, error = _editable_schedule(doc, schedule_id)
         if error is not None:
@@ -876,6 +919,9 @@ def register_routes(api):
             return refused
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         body = request.data or {}
         ids = _ids_from_body(body)
@@ -1018,6 +1064,9 @@ def register_routes(api):
             return refused
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         body = request.data or {}
         category_id = body.get("category_id")
@@ -1047,6 +1096,9 @@ def register_routes(api):
             return refused
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, error = _editable_schedule(doc, schedule_id)
         if error is not None:
@@ -1060,7 +1112,7 @@ def register_routes(api):
         return http.ok({"schedule": summary})
 
     @api.route("/schedules/<int:schedule_id>/", methods=["DELETE"])
-    def schedules_delete(doc, schedule_id):
+    def schedules_delete(doc, request, schedule_id):
         """Borra un schedule. La confirmacion es responsabilidad del cliente.
 
         A diferencia del resto de las rutas de escritura, NO exige que el
@@ -1072,6 +1124,9 @@ def register_routes(api):
         """
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         try:
             view = reader.find_schedule(doc, schedule_id)
@@ -1287,6 +1342,9 @@ def register_routes(api):
         """
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         view, failure = _editable_schedule(doc, schedule_id)
         if failure is not None:
@@ -1395,6 +1453,9 @@ def register_routes(api):
             return refused
         if doc is None:
             return http.no_document()
+        wrong = _wrong_document(doc, request)
+        if wrong is not None:
+            return wrong
 
         started = time.time()
         try:

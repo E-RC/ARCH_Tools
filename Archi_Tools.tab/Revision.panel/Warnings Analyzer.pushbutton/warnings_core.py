@@ -20,10 +20,11 @@ from System.Collections.Generic import List
 
 from Autodesk.Revit import DB
 
+from archi_common.paths import user_data_path
+
 INVALID_ID = DB.ElementId.InvalidElementId
 
-DATA_DIR = os.path.join(os.environ.get("APPDATA", ""), "ARCHIPLAN",
-                        "WarningsAnalyzer")
+DATA_DIR = user_data_path("WarningsAnalyzer")  # separado para Archi_LAB
 HISTORY_LIMIT = 365          # un registro por dia, un anio de tendencia
 BOX_MARGIN_FT = 3.0          # holgura de la caja de seccion (~0,9 m)
 LINE_TOL_FT = 0.003          # ~1 mm para decidir si una linea esta contenida
@@ -423,12 +424,13 @@ def colorize(uiapp, payload):
 
     Parte de los overrides que el elemento ya tenga (medio tono, grosor,
     transparencia) y solo cambia colores y relleno, que es lo que
-    `clear_colors` despues deshace.
+    `clear_colors` despues deshace. Los elementos con color o relleno propio
+    se saltan: `clear_colors` no podria devolverselo.
     """
     uidoc, doc = _doc(uiapp)
     view = doc.ActiveView
     fill_id = _solid_fill_id(doc)
-    colored = set()
+    colored, own = set(), set()
     # Solo lo visible: colorear algo oculto no sirve y deja overrides
     # escondidos que despues nadie ve para limpiar.
     visible = set(_visible_in_view(doc, view))
@@ -440,6 +442,9 @@ def colorize(uiapp, payload):
             existing = [to_eid(n) for n in numbers if n in visible]
             for eid in _in_view(doc, view, existing, required=False):
                 ogs = view.GetElementOverrides(eid)
+                if _has_own_colors(ogs):
+                    own.add(id_value(eid))
+                    continue
                 ogs.SetProjectionLineColor(color)
                 ogs.SetCutLineColor(color)
                 if fill_id != INVALID_ID:
@@ -452,12 +457,28 @@ def colorize(uiapp, payload):
 
     _run_in_transaction(doc, "Warnings Analyzer: colorear", apply)
     uidoc.RefreshActiveView()
-    return {"count": len(colored), "view": view.Name}
+    result = {"count": len(colored), "view": view.Name}
+    if own:
+        result["note"] = u"{0} elementos no se colorearon: ya tienen un color " \
+                         u"propio en esta vista.".format(len(own))
+    return result
 
 
 def _has_priority_color(ogs):
     color = ogs.ProjectionLineColor
     return color.IsValid and _rgb(color) in _PRIORITY_RGB
+
+
+def _has_own_colors(ogs):
+    """True si tiene color o relleno que no puso el analizador."""
+    if _has_priority_color(ogs):
+        return False
+    return (any(color.IsValid for color in (
+                ogs.ProjectionLineColor, ogs.CutLineColor,
+                ogs.SurfaceForegroundPatternColor,
+                ogs.CutForegroundPatternColor))
+            or ogs.SurfaceForegroundPatternId != INVALID_ID
+            or ogs.CutForegroundPatternId != INVALID_ID)
 
 
 def clear_colors(uiapp, payload):

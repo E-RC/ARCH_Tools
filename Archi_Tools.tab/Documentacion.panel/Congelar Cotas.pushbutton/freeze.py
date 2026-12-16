@@ -13,20 +13,13 @@ se borran las que ya no usa ninguna cota.
 """
 from System.Collections.Generic import List
 from Autodesk.Revit import DB
+from archi_common import eid
 
 GROUP_PREFIX = u"Cotas congeladas - "
 KEEP_TYPES = (DB.Grid, DB.Level, DB.ReferencePlane)
 DEFAULT_TICK_FT = 2.5 / 304.8  # papel, si el tipo no tiene marca legible
 MARK_FACTOR = 2.0  # la linea de control mide el doble de la marca (pedido de Eduardo: 5 mm -> 10 mm)
 TEXT_PROPS = ("Prefix", "Suffix", "Above", "Below", "ValueOverride")
-
-
-def eid(element_id):
-    """Valor entero de un ElementId: .Value desde Revit 2024; .IntegerValue ya no existe en 2026."""
-    try:
-        return element_id.Value
-    except AttributeError:
-        return element_id.IntegerValue
 
 
 def blocked(doc, el):
@@ -244,9 +237,13 @@ def find_group(doc, view):
 
 
 def _referenced_ids(doc, view):
-    """{id de elemento referenciado: [cotas lineales de la vista que lo usan]}."""
+    """{id de elemento referenciado: [cotas lineales de la vista que lo usan]}.
+    Usa un colector del documento completo filtrado por OwnerViewId porque
+    FilteredElementCollector(doc, view.Id) omite cotas ocultas en la vista."""
     ids = {}
-    for dim in DB.FilteredElementCollector(doc, view.Id).OfClass(DB.Dimension):
+    for dim in DB.FilteredElementCollector(doc).OfClass(DB.Dimension):
+        if dim.OwnerViewId != view.Id:
+            continue
         if dim.DimensionShape != DB.DimensionShape.Linear:
             continue
         for ref in dim.References:

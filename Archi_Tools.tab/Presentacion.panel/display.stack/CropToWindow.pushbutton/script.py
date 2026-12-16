@@ -14,6 +14,7 @@ Transform se conservan, por lo que la camara no se mueve.
 """
 
 from pyrevit import revit, DB, forms
+from archi_common import eid
 
 # Fraccion de la ventana que ocupa la crop region.
 # 0.85 -> ~7.5% de margen por lado. Bajar para dejar mas margen.
@@ -43,7 +44,7 @@ if view.IsTemplate or view.ViewType in UNSUPPORTED:
 def get_active_uiview():
     """UIView correspondiente a la vista activa."""
     for uiview in uidoc.GetOpenUIViews():
-        if uiview.ViewId.IntegerValue == view.Id.IntegerValue:
+        if eid(uiview.ViewId) == eid(view.Id):
             return uiview
     return None
 

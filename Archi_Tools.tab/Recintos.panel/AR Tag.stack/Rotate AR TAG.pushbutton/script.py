@@ -3,6 +3,7 @@
 
 import math
 from pyrevit import revit, DB, UI, forms
+from archi_common import eid, checked_transaction
 import sys
 
 class ReferenceSelectionFilter(UI.Selection.ISelectionFilter):
@@ -12,7 +13,7 @@ class ReferenceSelectionFilter(UI.Selection.ISelectionFilter):
 
     def AllowElement(self, element):
         if element and element.Category:
-            cat_id = element.Category.Id.IntegerValue
+            cat_id = eid(element.Category.Id)
             if self.walls and cat_id == int(DB.BuiltInCategory.OST_Walls):
                 return True
             if self.boundaries and cat_id == int(DB.BuiltInCategory.OST_AreaSchemeLines):
@@ -91,7 +92,7 @@ def main():
         target_angle += math.pi
 
     # Ejecutar Transaction para aplicar la rotación
-    with revit.Transaction("Rotate A/R Tags"):
+    with checked_transaction(revit.doc, "Rotate A/R Tags") as tx:
         for tag in selected_tags:
             # Cambiar orientación a Model para permitir rotación libre
             try:
@@ -111,6 +112,9 @@ def main():
                 # Rotar el tag sobre su Location Point
                 if rotation_diff != 0:
                     DB.ElementTransformUtils.RotateElement(revit.doc, tag.Id, axis, rotation_diff)
+
+    if not tx.committed:
+        forms.alert(u"Revit deshizo los cambios ({}). No se rotó ninguna etiqueta.".format(tx.status))
 
 if __name__ == '__main__':
     main()

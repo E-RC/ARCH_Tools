@@ -6,6 +6,7 @@ with parametric naming rules.
 """
 
 from pyrevit import revit, DB, forms, script
+from archi_common import eid
 import os
 import json
 import datetime
@@ -16,6 +17,25 @@ from System.Collections.Generic import List
 
 doc = revit.doc
 uidoc = revit.uidoc
+
+
+def find_duplicate_export_names(items):
+    """Detecta nombres de archivo repetidos sin distinguir mayusculas.
+    Recibe [(sheet_number, filename), ...] y devuelve [(filename_ejemplo, [sheet_numbers]), ...]."""
+    by_key = {}
+    order = []
+    for sheet_num, fname in items:
+        key = (fname or u"").lower()
+        if key not in by_key:
+            by_key[key] = [fname, []]
+            order.append(key)
+        by_key[key][1].append(sheet_num)
+    duplicates = []
+    for key in order:
+        fname, nums = by_key[key]
+        if len(nums) > 1:
+            duplicates.append((fname, nums))
+    return duplicates
 
 class SheetRow(object):
     """View model class for displaying sheet rows in the DataGrid with two-way selection support."""
@@ -541,10 +561,10 @@ class PROBatchExportWindow(forms.WPFWindow):
         if not sel_set:
             return
             
-        set_sheet_ids = [v.Id.IntegerValue for v in sel_set.Views]
+        set_sheet_ids = [eid(v.Id) for v in sel_set.Views]
         
         for row in self.all_sheet_rows:
-            if row.sheet.Id.IntegerValue in set_sheet_ids:
+            if eid(row.sheet.Id) in set_sheet_ids:
                 row.IsSelected = True
             else:
                 row.IsSelected = False
@@ -568,16 +588,16 @@ class PROBatchExportWindow(forms.WPFWindow):
             self.add_parameter_to_pattern(sender.SelectedItem)
 
     def add_param_btn_Click(self, sender, args):
-        # Determine which list is active
+        # Determine which list is active by SelectedIndex (tabs are in English: Sheet / View / Project)
         selected = None
-        tab_header = self.param_tabs.SelectedItem.Header if self.param_tabs.SelectedItem else ""
-        if tab_header == u"Lámina":
+        tab_idx = self.param_tabs.SelectedIndex if self.param_tabs else -1
+        if tab_idx == 0:
             selected = self.sheet_params_lb.SelectedItem
-        elif tab_header == "Vista":
+        elif tab_idx == 1:
             selected = self.view_params_lb.SelectedItem
-        elif tab_header == "Proyecto":
+        elif tab_idx == 2:
             selected = self.proj_params_lb.SelectedItem
-            
+
         if selected:
             self.add_parameter_to_pattern(selected)
 
@@ -951,12 +971,48 @@ class PROBatchExportWindow(forms.WPFWindow):
             if not dwg_setting:
                 forms.alert(u"Por favor, seleccione una configuración de exportación DWG.", exitscript=False)
                 return
-                
+
+        is_combined = self.pdf_combine_true.IsChecked
+        resolved_names = {}
+        for r in selected_rows:
+            resolved_names[r] = self.resolve_name(r.sheet, pattern)
+
+        if (is_pdf and not is_combined) or is_dwg:
+            duplicates = find_duplicate_export_names(
+                [(r.sheet.SheetNumber, resolved_names[r]) for r in selected_rows]
+            )
+            if duplicates:
+                lines = [
+                    u"El patrón genera nombres de archivo repetidos (se sobrescribirían):",
+                    u""
+                ]
+                for fname, sheet_nums in duplicates[:15]:
+                    lines.append(u"- {} (láminas: {})".format(fname, u", ".join(sheet_nums)))
+                if len(duplicates) > 15:
+                    lines.append(u"... y {} nombre(s) repetido(s) más.".format(len(duplicates) - 15))
+                lines.append(u"")
+                lines.append(u"Agrega [Sheet Number] al patrón o ajusta el nombre de las láminas.")
+                forms.alert(u"\n".join(lines), title="PRO-Batch Export", exitscript=False)
+                return
+
         # Show embedded progress bar
         self.progress_panel.Visibility = System.Windows.Visibility.Visible
         self.export_btn.IsEnabled = False
         self.close_btn.IsEnabled = False
-        
+
+        try:
+            self._run_export(
+                selected_rows, dest_folder, pattern, resolved_names,
+                is_pdf, is_dwg, is_subfolders, is_combined, dwg_setting
+            )
+        finally:
+            # Revert UI state instead of closing, even on unexpected errors
+            self.progress_panel.Visibility = System.Windows.Visibility.Collapsed
+            self.export_btn.IsEnabled = True
+            self.close_btn.IsEnabled = True
+
+    def _run_export(self, selected_rows, dest_folder, pattern, resolved_names,
+                    is_pdf, is_dwg, is_subfolders, is_combined, dwg_setting):
         def do_events():
             import System
             from System.Windows.Threading import DispatcherPriority
@@ -973,7 +1029,6 @@ class PROBatchExportWindow(forms.WPFWindow):
         self.save_persistent_config()
         
         # Count operations to do
-        is_combined = self.pdf_combine_true.IsChecked
         total_ops = 0
         if is_pdf:
             total_ops += 1 if is_combined else len(selected_rows)
@@ -1069,7 +1124,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                     else:
                         for r in selected_rows:
                             sheet = r.sheet
-                            sheet_filename = self.resolve_name(sheet, pattern)
+                            sheet_filename = resolved_names[r]
                             
                             update_pb("Exportando PDF: {}...".format(sheet_filename), current_op, total_ops)
                             
@@ -1101,7 +1156,7 @@ class PROBatchExportWindow(forms.WPFWindow):
                     
                     for r in selected_rows:
                         sheet = r.sheet
-                        sheet_filename = self.resolve_name(sheet, pattern)
+                        sheet_filename = resolved_names[r]
                         
                         update_pb("Exportando DWG: {}...".format(sheet_filename), current_op, total_ops)
                         
@@ -1128,11 +1183,6 @@ class PROBatchExportWindow(forms.WPFWindow):
             forms.alert(u"No se pudo exportar ningún archivo. Revise los errores en la consola de pyRevit.")
         if option_warnings:
             forms.alert(u"Ajustes del PDF cambiados durante la exportación:" + u"".join(u"\n- " + w for w in option_warnings))
-            
-        # Revert UI state instead of closing
-        self.progress_panel.Visibility = System.Windows.Visibility.Collapsed
-        self.export_btn.IsEnabled = True
-        self.close_btn.IsEnabled = True
 
     def Window_Closing(self, sender, args):
         self.save_persistent_config()

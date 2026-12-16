@@ -362,14 +362,15 @@ class RutaWindow(Windows.Window):
                     "Carga la familia manualmente y vuelve a abrir la herramienta.".format(TARGET_FAMILY),
                     title="Familia no encontrada", warn_icon=True)
 
-        self._sym = [Wrapper(None, "Ninguno")]
+        syms = []
         target_sym_idx = 0
         for s in DB.FilteredElementCollector(doc).OfClass(DB.FamilySymbol).OfCategory(DB.BuiltInCategory.OST_DetailComponents).ToElements():
             p  = s.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
             sn = p.AsString() if p else "?"
             fn = s.Family.Name if s.Family else "?"
-            self._sym.append(Wrapper(s, "{} : {}".format(fn, sn)))
-        self._sym = sorted(self._sym, key=lambda x: x.Name)
+            syms.append(Wrapper(s, "{} : {}".format(fn, sn)))
+        syms.sort(key=lambda x: x.Name)
+        self._sym = [Wrapper(None, "Ninguno")] + syms
         self.TurningRadiusSymbolCmb.ItemsSource = self._sym
 
         for i, w in enumerate(self._sym):
@@ -386,7 +387,15 @@ class RutaWindow(Windows.Window):
             (i for i, v in enumerate(self._ls) if v.Name == cfg.get("line_style", "")), 0)
         self.FilledRegionTypeCmb.SelectedIndex = next(
             (i for i, v in enumerate(self._fr) if v.Name == cfg.get("fr_type", "")), 0)
-        self.TurningRadiusSymbolCmb.SelectedIndex = self._target_sym_idx
+        saved_sym = cfg.get("symbol")
+        if saved_sym is not None:
+            sym_idx = next(
+                (i for i, v in enumerate(self._sym) if v.Name == saved_sym),
+                self._target_sym_idx,
+            )
+        else:
+            sym_idx = self._target_sym_idx
+        self.TurningRadiusSymbolCmb.SelectedIndex = sym_idx
         self._refresh_btn()
 
     def _refresh_btn(self):
@@ -703,7 +712,7 @@ def _do_generate(document, active_view, lines, win_params, is_preview=False, fai
                 existing_names = []
                 for _g in DB.FilteredElementCollector(document).OfClass(DB.GroupType):
                     try:
-                        _n = _g.Name
+                        _n = DB.Element.Name.GetValue(_g)
                         if _n and _n.startswith(base_name):
                             existing_names.append(_n)
                     except Exception:
@@ -734,7 +743,9 @@ def _do_generate(document, active_view, lines, win_params, is_preview=False, fai
             except Exception:
                 pass
 
-        t.Commit()
+        status = t.Commit()
+        if status != DB.TransactionStatus.Committed:
+            return []
 
     return created
 

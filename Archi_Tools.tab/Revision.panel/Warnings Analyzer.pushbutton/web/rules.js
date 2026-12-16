@@ -70,13 +70,19 @@ const SCHEMAS = {
 
 const RULES = [
   {
-    key: 'duplicates', re: /identical instances|instancias id[eé]nticas/i, prio: 'high', group: 'Duplicados',
+    key: 'duplicates', re: /identical instances|(instancias|ejemplares) id[eé]ntic[ao]s/i, prio: 'high', group: 'Duplicados',
     title: 'Instancias idénticas en el mismo lugar', schema: 'duplicates', autofix: 'duplicates',
     why: 'Se cuentan dos veces en tablas y cubicaciones, y aumentan el peso del modelo sin aportar nada.',
     fix: ['Usa «Eliminar duplicados»: conserva el de menor ID de cada grupo y borra con los demás sus etiquetas y cotas (se deshace con Ctrl+Z).', 'Antes, confirma que no son variantes de fase u opción de diseño.'],
   },
   {
-    key: 'walls_overlap', re: /walls?(\(s\))? overlap|muros? .*(superpon|solap)/i, prio: 'high', group: 'Geometría',
+    key: 'wall_line_overlap', re: /wall and .*line overlap|muro y una l[ií]nea .*(superpon|solap)|l[ií]nea .* y el muro .*(superpon|solap)/i,
+    prio: 'medium', group: 'Líneas y separadores', title: 'Línea de separación sobre un muro', schema: 'lines',
+    why: 'El muro ya limita el recinto: la línea sobra y vuelve ambiguo el límite de la habitación o área.',
+    fix: ['Acorta o elimina el tramo de línea que queda sobre el muro.', 'Si el muro no debe limitar el recinto, desactiva «Room Bounding» en el muro y conserva la línea.'],
+  },
+  {
+    key: 'walls_overlap', re: /walls?(\(s\))? overlap|muros? (resaltados )?se (superpon|solap)/i, prio: 'high', group: 'Geometría',
     title: 'Muros superpuestos', schema: 'overlapWalls',
     why: 'Revit puede ignorar uno de los muros al calcular los límites de habitación; además duplica volumen en la cubicación.',
     fix: ['Aísla el par y elimina o recorta (Trim/Extend) el muro sobrante.', 'Si son dos capas de un mismo muro, unifícalas en un solo tipo compuesto.', 'Si el solape nace en una unión, prueba «Disallow Join» en ese extremo.'],
@@ -86,6 +92,18 @@ const RULES = [
     title: 'Líneas superpuestas', schema: 'lines', autofix: 'lines',
     why: 'Separadores de habitación o área duplicados vuelven ambiguo el límite y generan warnings en cadena.',
     fix: ['«Eliminar líneas contenidas» borra solo la línea que queda completamente dentro de otra.', 'Las superposiciones parciales se resuelven a mano: recorta una de las dos.'],
+  },
+  {
+    key: 'floors_overlap', re: /(floors?|toposolids?|sub-div[ie]sions?) overlap|(suelos|topogr[aá]ficos?|subdivisiones) .*solap|solape de suelos/i,
+    prio: 'high', group: 'Geometría', title: 'Pisos o topografía superpuestos', schema: 'duplicates',
+    why: 'El volumen y la superficie se cuentan dos veces en la cubicación.',
+    fix: ['Aísla el par y elimina el que sobra, o ajusta su contorno para que no se pisen.', 'Si son capas de un mismo piso, unifícalas en un solo tipo compuesto.', 'Entre piso y topografía, recorta el terreno bajo el piso.'],
+  },
+  {
+    key: 'coordination', re: /coordination review|revisi[oó]n de coordinaci[oó]n/i, prio: 'medium', group: 'Vínculos',
+    title: 'Vínculo con revisión de coordinación pendiente', schema: 'generic',
+    why: 'Un elemento copiado o monitoreado cambió en el vínculo: tu modelo puede estar desactualizado.',
+    fix: ['Abre Collaborate > Coordination Review > Select Link y revisa los cambios.', 'Acepta, pospón o corrige cada diferencia.'],
   },
   {
     key: 'room_enclosed',
@@ -107,7 +125,7 @@ const RULES = [
     fix: ['Usa «Mostrar» y revisa el ángulo en la vista.', 'Rótalo con Rotate tomando un eje como referencia, o redibújalo con snaps.', 'Si viene de un CAD vinculado, corrige el origen del CAD.'],
   },
   {
-    key: 'joins', re: /joined but do not intersect|keep .*joined|unid[oa]s? pero no|mantener unid/i, prio: 'medium', group: 'Uniones',
+    key: 'joins', re: /joined but do not intersect|keep .*joined|unid[oa]s? pero no|mantener (la )?uni[dó]/i, prio: 'medium', group: 'Uniones',
     title: 'Uniones de geometría inválidas', schema: 'joins',
     why: 'Uniones que ya no se tocan dejan cortes y cubicaciones incorrectas.',
     fix: ['Selecciona el par y usa «Unjoin Geometry».', 'Si deben unirse, ajusta la geometría para que se toquen y vuelve a unir.'],
@@ -119,19 +137,19 @@ const RULES = [
     fix: ['Renumera desde una tabla ordenada por el parámetro duplicado.', 'Si la duplicidad es intencional (tipos compartidos), márcala como «Aceptada».'],
   },
   {
-    key: 'stairs', re: /stair|railing|\brail|escalera|baranda/i, prio: 'medium', group: 'Escaleras y barandas',
+    key: 'stairs', re: /stair|railing|\brail|escalera|barand[ai]/i, prio: 'medium', group: 'Escaleras y barandas',
     title: 'Escaleras y barandas', schema: 'stairs',
     why: 'Escaleras que no llegan a su nivel o barandas con perfil inválido no se dibujan o cubican bien.',
     fix: ['Revisa «Relative Top Height» y la cantidad de contrahuellas.', 'Para perfiles de baranda: el perfil debe ser un único lazo cerrado.'],
   },
   {
-    key: 'cut', re: /insert conflicts|doesn'?t cut|can'?t cut|no corta|no puede cortar/i, prio: 'medium', group: 'Huecos e inserciones',
+    key: 'cut', re: /insert conflicts|doesn['’]?t cut|can['’]?t cut|no corta|no puede cortar|no es posible cortar|conflictos? de inserci[oó]n/i, prio: 'medium', group: 'Huecos e inserciones',
     title: 'Inserciones que no cortan su host', schema: 'cut',
     why: 'Puertas o ventanas que no cortan el muro dejan vanos inexistentes en planos y cubicaciones.',
     fix: ['Revisa que la inserción esté alojada en el muro correcto.', 'Ajusta altura/ancho si choca con otra inserción o con un muro unido.'],
   },
   {
-    key: 'create', re: /could not create|can'?t create|cannot be created|no se pudo crear|no se puede crear/i, prio: 'medium', group: 'Geometría',
+    key: 'create', re: /could not create|can['’]?t create|cannot be created|no se (pudo|puede|ha podido|han podido) crear|(no es posible|imposible) crear/i, prio: 'medium', group: 'Geometría',
     title: 'Geometría que no se pudo generar', schema: 'generic',
     why: 'El elemento existe pero parte de su geometría (barrido, unión, recorte) no se generó.',
     fix: ['Aísla el elemento y revisa el perfil o la operación que falló.', 'Si hay dos barridos superpuestos, elimina uno.'],

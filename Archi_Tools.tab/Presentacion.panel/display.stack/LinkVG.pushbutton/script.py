@@ -12,6 +12,7 @@ transfieren la configuracion completa).
 """
 
 from pyrevit import revit, DB, forms, script
+from archi_common import eid
 from System.Collections.Generic import List
 from System.Windows.Controls import CheckBox
 
@@ -168,7 +169,7 @@ class LinkVGWindow(forms.WPFWindow):
     def populate_links(self):
         self.links_lb.Items.Clear()
         for link in self.links:
-            link_id = link.Id.IntegerValue
+            link_id = eid(link.Id)
             if link_id not in self.link_checked:
                 self.link_checked[link_id] = True
             state = get_link_state_text(self.active_view, link)
@@ -216,7 +217,7 @@ class LinkVGWindow(forms.WPFWindow):
 
     def get_checked_links(self):
         checked_ids = set(i for i, on in self.link_checked.items() if on)
-        return [l for l in self.links if l.Id.IntegerValue in checked_ids]
+        return [l for l in self.links if eid(l.Id) in checked_ids]
 
     def get_copy_source(self):
         idx = self.copy_src_cb.SelectedIndex

@@ -984,8 +984,9 @@ def _apply_to_one(doc, view, add_fields, remove_fields, recipe, copy_parts):
                 else DB.ScheduleSortOrder.Descending)
             sort_field.ShowHeader = bool(item["show_header"])
             sort_field.ShowFooter = bool(item["show_footer"])
-            sort_field.ShowFooterTitle = bool(item.get("show_footer_title"))
-            sort_field.ShowFooterCount = bool(item.get("show_footer_count"))
+            if sort_field.ShowFooter:
+                sort_field.ShowFooterTitle = bool(item.get("show_footer_title"))
+                sort_field.ShowFooterCount = bool(item.get("show_footer_count"))
             sort_field.ShowBlankLine = bool(item["show_blank_line"])
             definition.AddSortGroupField(sort_field)
             aplicados += 1
@@ -1125,10 +1126,19 @@ def _apply_batch(doc, views, add_fields, remove_fields, source_view,
                     "owner": info["owner"],
                 })
                 continue
+            sub = DB.SubTransaction(doc)
             try:
-                reports.append(_apply_to_one(
-                    doc, view, add_fields, remove_fields, recipe, copy_parts))
+                sub.Start()
+                report = _apply_to_one(
+                    doc, view, add_fields, remove_fields, recipe, copy_parts)
+                sub.Commit()
+                reports.append(report)
             except Exception as ex:
+                try:
+                    if sub.HasStarted():
+                        sub.RollBack()
+                except Exception:
+                    pass
                 reports.append({
                     "schedule_id": key,
                     "name": ser.safe_name(view),

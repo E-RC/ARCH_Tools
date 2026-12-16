@@ -4,6 +4,7 @@ en la ubicación geométrica de su elemento origen (Room o Area).
 """
 
 from pyrevit import revit, DB, forms
+from archi_common import checked_transaction
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +115,7 @@ def center_ar_tags():
             exitscript=True
         )
 
-    with revit.Transaction("Centrar A/R Tags"):
+    with checked_transaction(revit.doc, "Centrar A/R Tags") as tx:
         count   = 0
         skipped = 0
         with_leader = 0
@@ -135,6 +136,10 @@ def center_ar_tags():
                 count += 1
             else:
                 with_leader += 1
+
+    if not tx.committed:
+        forms.alert(u"Revit deshizo los cambios ({}). No se movió ninguna etiqueta.".format(tx.status))
+        return
 
     # Resumen de resultados
     msg_parts = ["{} etiqueta(s) centrada(s) correctamente.".format(count)]

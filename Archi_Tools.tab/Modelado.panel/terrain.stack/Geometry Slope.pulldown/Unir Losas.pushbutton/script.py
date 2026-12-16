@@ -6,6 +6,7 @@ import sys
 from pyrevit import revit, forms
 from Autodesk.Revit import DB
 from Autodesk.Revit.UI.Selection import ISelectionFilter, ObjectType
+from archi_common import eid
 
 # El paquete archi_losas viaja dentro de la carpeta del boton
 _aqui = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +50,7 @@ except ValueError as ex:
     forms.alert(unicode(ex), title=u"Unir losas", exitscript=True)
 
 resumen = u"\n".join(u"Losa %d: %d vértices, %.1f m² -> %.1f m²" % (
-    d["losa"].Id.IntegerValue, len(d["nuevo"]),
+    eid(d["losa"].Id), len(d["nuevo"]),
     abs(revit_io.geom.area(d["pts"])) * 0.09290304, abs(revit_io.geom.area(d["nuevo"])) * 0.09290304)
     for d in (A, B))
 if not forms.alert(u"Se reescribirán los contornos; las pendientes no cambian.\n\n%s\n\n"
