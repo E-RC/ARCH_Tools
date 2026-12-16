@@ -1,7 +1,7 @@
 # -*- coding: UTF-8 -*-
 """Fichas PV: leyendas con una ficha por tipo de puerta o ventana (planta, elevacion, cotas, rotulo y
 especificaciones). No crea laminas: las leyendas las ubica el usuario.
-Diseno: docs/specs/2026-12-01-fichas-puertas-ventanas-design.md del repo privado.
+Diseno: docs/historial/specs/2026-12-01-fichas-puertas-ventanas-design.md del repo privado.
 
 La logica pura vive en fichas_logic.py (python test_fichas_logic.py); lo que toca Revit, en revit_read,
 owner y legend_build.

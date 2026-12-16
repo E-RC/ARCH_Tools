@@ -47,6 +47,25 @@ assert boundaries([(5.0, 10.0), (12.0, 4.0)]) == [0.0, 10.0, 14.0]
 assert boundaries([(12.0, 4.0), (5.0, 10.0)]) == [14.0, 10.0, 0.0]
 
 
+def unmatched_positions(ts, known_ts, tol=1.0 / 304.8):
+    """Posiciones de `ts` que no estan cubiertas por ninguna posicion en `known_ts`, o None si alguna
+    conocida no cae en un punto de `ts` (emparejarla con el mas cercano cambiaria el valor de la cota).
+    No depende del orden de `dim.References` (puede diferir del espacial tras Edit Witness Lines)."""
+    remaining = list(ts)
+    for kt in known_ts:
+        best = min(range(len(remaining)), key=lambda i: abs(remaining[i] - kt)) if remaining else None
+        if best is None or abs(remaining[best] - kt) > tol:
+            return None
+        remaining.pop(best)
+    return remaining
+
+
+assert unmatched_positions([0.0, 2.0, 5.0, 10.0], [0.0, 5.0, 10.0]) == [2.0]
+assert unmatched_positions([0.0, 10.0], [10.0]) == [0.0]
+assert unmatched_positions([0.0, 5.0, 10.0], []) == [0.0, 5.0, 10.0]
+assert unmatched_positions([0.0, 3.0, 10.0], [0.0, 110.0]) is None
+
+
 def orient(ts, known):
     """Invierte ts si las posiciones conocidas [(indice de referencia, t)] calzan mejor al reves
     (una cota de un tramo no dice hacia donde van sus referencias)."""
@@ -96,13 +115,17 @@ def _known_t(el, o, d):
         curve = el.GeometryCurve
     elif isinstance(el, DB.ReferencePlane):
         return (el.BubbleEnd - o).DotProduct(d)
+    elif isinstance(el, DB.Level):
+        if abs(abs(d.Z) - 1.0) < 1e-6:
+            return (el.ProjectElevation - o.Z) * d.Z  # Elevation depende de la base del tipo (Survey Point)
+        return None
     if isinstance(curve, DB.Line) and abs(curve.Direction.DotProduct(d)) < 1e-6:
         return (curve.GetEndPoint(0) - o).DotProduct(d)
     return None
 
 
-def control_points(doc, dim):
-    """Puntos de control (sobre la linea de cota) en el orden de dim.References, o None."""
+def _segment_ts(dim):
+    """Parametros `t` de los puntos de control sobre `dim.Curve`, en orden espacial, o None."""
     line = dim.Curve
     o, d = line.Origin, line.Direction
     if dim.NumberOfSegments > 0:
@@ -111,13 +134,18 @@ def control_points(doc, dim):
         parts = [(dim.Origin, dim.Value)]
     if any(v is None for _, v in parts):
         return None
-    ts = boundaries([((c - o).DotProduct(d), v) for c, v in parts])
+    return boundaries([((c - o).DotProduct(d), v) for c, v in parts])
+
+
+def _ts_by_reference(doc, dim, ts):
+    """`ts` en el orden de dim.References."""
+    line = dim.Curve
     known = []
     for i, ref in enumerate(dim.References):
-        t = _known_t(doc.GetElement(ref), o, d)
-        if t is not None and i < len(ts):
+        t = _known_t(doc.GetElement(ref), line.Origin, line.Direction)
+        if t is not None:
             known.append((i, t))
-    return [o + d.Multiply(t) for t in orient(ts, known)]
+    return orient(ts, known)
 
 
 def needs_freeze(doc, dim, keep=KEEP_TYPES):
@@ -141,32 +169,45 @@ def freeze_dimension(doc, view, dim, style, created, keep=KEEP_TYPES):
     reason = blocked(doc, dim)
     if reason:
         raise ValueError(reason)
-    pts = control_points(doc, dim)
+    line = dim.Curve
+    o, d = line.Origin, line.Direction
+    ts = _segment_ts(dim)
     refs = list(dim.References)
-    if pts is None or len(pts) != len(refs):
+    if ts is None or len(ts) != len(refs):
         raise ValueError(u"no se pudieron leer sus puntos de control")
     dim_type = dim.DimensionType
     half = mark_length(doc, view, dim_type) / 2.0
-    perp = view.ViewDirection.CrossProduct(dim.Curve.Direction).Normalize()
+    perp = view.ViewDirection.CrossProduct(d).Normalize()
 
     new_refs = DB.ReferenceArray()
-    marks = []
-    for p, ref in zip(pts, refs):
+    marks, kept_ts, loose = [], [], []
+    for i, ref in enumerate(refs):
         el = doc.GetElement(ref)
         if isinstance(el, keep):
             new_refs.Append(DB.Reference(el))  # la referencia copiada de un eje da "Invalid number of references"
-            continue
-        if isinstance(el, DB.DetailCurve):
+        elif isinstance(el, DB.DetailCurve):
             new_refs.Append(ref)
+        else:
+            loose.append(i)
             continue
-        c = _on_plane(view, p)
+        kept_ts.append(_known_t(el, o, d))
+
+    mark_ts = None if None in kept_ts else unmatched_positions(ts, kept_ts)
+    if mark_ts is None:  # alguna referencia que se mantiene no se pudo ubicar: se sigue el orden de las referencias
+        by_ref = _ts_by_reference(doc, dim, ts)
+        mark_ts = [by_ref[i] for i in loose]
+    for t in mark_ts:
+        c = _on_plane(view, o + d.Multiply(t))
         mark = doc.Create.NewDetailCurve(view, DB.Line.CreateBound(c - perp.Multiply(half), c + perp.Multiply(half)))
         mark.LineStyle = style
         marks.append(mark.Id)
-        new_refs.Append(mark.GeometryCurve.Reference)
+        new_refs.Append(mark.GeometryCurve.Reference)  # Revit ordena las referencias por posicion
 
     new = doc.Create.NewDimension(view, dim.Curve, new_refs, dim_type)
     olds, news = _text_sources(dim), _text_sources(new)
+    if len(olds) == len(news) > 1:
+        if olds[0].Origin.DistanceTo(news[-1].Origin) < olds[0].Origin.DistanceTo(news[0].Origin):
+            news = list(reversed(news))
     for src, dst in zip(olds, news):
         for prop in TEXT_PROPS:
             val = getattr(src, prop, None)
@@ -252,23 +293,32 @@ def _referenced_ids(doc, view):
 
 
 def _fit(doc, view, line, dims):
-    """Deja la linea con el largo vigente y, si la usa una sola cota, centrada sobre su linea de cota
-    (por si la cota se movio). Se desliza en su propia direccion: el valor de la cota no cambia."""
+    """Deja la linea con el largo vigente sin mover su centro; True si la cambio.
+    Si todas las referencias de una cota son lineas de detalle, la cota sigue a los extremos de esas
+    lineas: deslizarlas o alargarlas la desplaza (regroup la devuelve a su lugar con _move_back)."""
     curve = line.GeometryCurve
     length = mark_length(doc, view, dims[0].DimensionType)
-    cur = curve.Evaluate(0.5, True)
-    mid = cur
-    if len(dims) == 1:
-        dl = dims[0].Curve
-        p = dl.Origin + dl.Direction.Multiply((mid - dl.Origin).DotProduct(dl.Direction))
-        # al plano de la linea, no al de la vista: una linea copiada desde otra vista sigue en su plano
-        n = view.ViewDirection
-        mid = p - n.Multiply((p - cur).DotProduct(n))
-    if abs(curve.Length - length) < 1e-6 and mid.IsAlmostEqualTo(cur):
+    if abs(curve.Length - length) < 1e-6 or any(blocked(doc, dim) for dim in dims):
         return False
+    cur = curve.Evaluate(0.5, True)
     half = curve.Direction.Multiply(length / 2.0)
-    line.GeometryCurve = DB.Line.CreateBound(mid - half, mid + half)
+    line.GeometryCurve = DB.Line.CreateBound(cur - half, cur + half)
     return True
+
+
+def _move_back(doc, origins):
+    """Devuelve a su linea original las cotas que se desplazaron. origins: [(cota, origen de su linea)]."""
+    doc.Regenerate()
+    for dim, origin in origins:
+        line = dim.Curve
+        delta = origin - line.Origin
+        delta = delta - line.Direction.Multiply(delta.DotProduct(line.Direction))
+        if delta.GetLength() < 1e-6:
+            continue
+        pinned = dim.Pinned
+        dim.Pinned = False
+        DB.ElementTransformUtils.MoveElement(doc, dim.Id, delta)
+        dim.Pinned = pinned
 
 
 def _rename_as_copy(group_type):
@@ -304,7 +354,8 @@ def regroup(doc, view, new_ids):
         elif doc.GetElement(old.Id) is not None:
             doc.Delete(old.Id)  # con el tipo compartido, Revit deja la instancia vacia en la vista
     used = _referenced_ids(doc, view)
-    keep, orphans = [], []
+    origins = [(dim, dim.Curve.Origin) for dim in dict((eid(d.Id), d) for ds in used.values() for d in ds).values()]
+    keep, orphans, resized = [], [], False
     for i in ids:
         line = doc.GetElement(i)
         if line is None:
@@ -313,9 +364,11 @@ def regroup(doc, view, new_ids):
             keep.append(i)  # algo que el usuario metio al grupo: se conserva tal cual
         elif eid(i) in used:
             keep.append(i)
-            _fit(doc, view, line, used[eid(i)])
+            resized = _fit(doc, view, line, used[eid(i)]) or resized
         else:
             orphans.append(i)
+    if resized:
+        _move_back(doc, origins)
     if orphans:
         doc.Delete(List[DB.ElementId](orphans))
     if keep:

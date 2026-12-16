@@ -207,10 +207,10 @@ def create_void_solid_for_wall(wall, topo_cache, offset_m):
         pt_left = pt + perp * half_width
         pt_right = pt - perp * half_width
         
-        z_center = get_toposolid_z_at_point(toposolids, pt)
+        z_center = get_toposolid_z_at_point(topo_cache, pt)
         if z_center is None:
-            z_left = get_toposolid_z_at_point(toposolids, pt_left)
-            z_right = get_toposolid_z_at_point(toposolids, pt_right)
+            z_left = get_toposolid_z_at_point(topo_cache, pt_left)
+            z_right = get_toposolid_z_at_point(topo_cache, pt_right)
             zs = [z for z in [z_left, z_right] if z is not None]
             if zs: z_center = max(zs)
             
