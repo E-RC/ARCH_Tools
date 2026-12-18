@@ -173,7 +173,9 @@ def freeze_dimension(doc, view, dim, style, created, keep=KEEP_TYPES):
     o, d = line.Origin, line.Direction
     ts = _segment_ts(dim)
     refs = list(dim.References)
-    if ts is None or len(ts) != len(refs):
+    # a veces Revit entrega una referencia menos que los puntos de la cota (N tramos, N referencias):
+    # el punto sin referencia se ubica por los tramos y recibe una linea de control
+    if ts is None or len(ts) < len(refs):
         raise ValueError(u"no se pudieron leer sus puntos de control")
     dim_type = dim.DimensionType
     half = mark_length(doc, view, dim_type) / 2.0
@@ -194,6 +196,8 @@ def freeze_dimension(doc, view, dim, style, created, keep=KEEP_TYPES):
 
     mark_ts = None if None in kept_ts else unmatched_positions(ts, kept_ts)
     if mark_ts is None:  # alguna referencia que se mantiene no se pudo ubicar: se sigue el orden de las referencias
+        if len(ts) != len(refs):
+            raise ValueError(u"Revit no entrega todas sus referencias y no se pudo ubicar un eje, nivel o plano")
         by_ref = _ts_by_reference(doc, dim, ts)
         mark_ts = [by_ref[i] for i in loose]
     for t in mark_ts:
@@ -282,7 +286,9 @@ def _referenced_ids(doc, view):
     Usa un colector del documento completo filtrado por OwnerViewId porque
     FilteredElementCollector(doc, view.Id) omite cotas ocultas en la vista."""
     ids = {}
-    for dim in DB.FilteredElementCollector(doc).OfClass(DB.Dimension):
+    # el filtro por vista duena corre en Revit: recorrer todas las cotas del modelo en Python tardaba segundos
+    owned = DB.FilteredElementCollector(doc).OfClass(DB.Dimension).WherePasses(DB.ElementOwnerViewFilter(view.Id))
+    for dim in owned:
         if dim.OwnerViewId != view.Id:
             continue
         if dim.DimensionShape != DB.DimensionShape.Linear:
@@ -292,18 +298,20 @@ def _referenced_ids(doc, view):
     return ids
 
 
-def _fit(doc, view, line, dims):
-    """Deja la linea con el largo vigente sin mover su centro; True si la cambio.
+def _target(view, curve, dims, length):
+    """Extremos que debe tener la linea: el largo vigente y, si la usa una sola cota, centrada sobre su
+    linea de cota (se desliza en su propia direccion: el valor no cambia). None si ya esta asi.
     Si todas las referencias de una cota son lineas de detalle, la cota sigue a los extremos de esas
     lineas: deslizarlas o alargarlas la desplaza (regroup la devuelve a su lugar con _move_back)."""
-    curve = line.GeometryCurve
-    length = mark_length(doc, view, dims[0].DimensionType)
-    if abs(curve.Length - length) < 1e-6 or any(blocked(doc, dim) for dim in dims):
-        return False
     cur = curve.Evaluate(0.5, True)
+    mid = cur
+    if len(dims) == 1:
+        dl = dims[0].Curve
+        mid = _on_plane(view, dl.Origin + dl.Direction.Multiply((cur - dl.Origin).DotProduct(dl.Direction)))
+    if abs(curve.Length - length) < 1e-6 and mid.IsAlmostEqualTo(cur):
+        return None
     half = curve.Direction.Multiply(length / 2.0)
-    line.GeometryCurve = DB.Line.CreateBound(cur - half, cur + half)
-    return True
+    return mid - half, mid + half
 
 
 def _move_back(doc, origins):
@@ -341,8 +349,27 @@ def regroup(doc, view, new_ids):
     """Rehace el grupo de la vista con sus lineas y las nuevas; borra las que ninguna cota usa.
     Revit no deja agregar miembros a un grupo: se desagrupa y se vuelve a agrupar.
     Devuelve (lineas en el grupo, lineas borradas)."""
+    used = _referenced_ids(doc, view)
+    lengths, locked = {}, {}
+
+    def target(line):
+        dims = used[eid(line.Id)]
+        for dim in dims:
+            if eid(dim.Id) not in locked:
+                locked[eid(dim.Id)] = blocked(doc, dim)
+        if any(locked[eid(dim.Id)] for dim in dims):
+            return None  # moverla haria fallar toda la transaccion
+        key = eid(dims[0].DimensionType.Id)
+        if key not in lengths:
+            lengths[key] = mark_length(doc, view, dims[0].DimensionType)
+        return _target(view, line.GeometryCurve, dims, lengths[key])
+
     ids = list(new_ids)
     old = find_group(doc, view)
+    if old is not None and not ids and type_name(old.GroupType).endswith(_group_tag(view)):
+        members = [doc.GetElement(i) for i in old.GetMemberIds()]
+        if all(not isinstance(m, DB.DetailCurve) or (eid(m.Id) in used and target(m) is None) for m in members):
+            return len(members), 0  # nada que cambiar: rehacer el grupo tarda varios segundos
     if old is not None:
         old_type = old.GroupType
         # con copias del grupo en otras vistas, borrar el tipo las borraria: se deja (_free_name lo
@@ -353,7 +380,6 @@ def regroup(doc, view, new_ids):
             doc.Delete(old_type.Id)
         elif doc.GetElement(old.Id) is not None:
             doc.Delete(old.Id)  # con el tipo compartido, Revit deja la instancia vacia en la vista
-    used = _referenced_ids(doc, view)
     origins = [(dim, dim.Curve.Origin) for dim in dict((eid(d.Id), d) for ds in used.values() for d in ds).values()]
     keep, orphans, resized = [], [], False
     for i in ids:
@@ -364,7 +390,10 @@ def regroup(doc, view, new_ids):
             keep.append(i)  # algo que el usuario metio al grupo: se conserva tal cual
         elif eid(i) in used:
             keep.append(i)
-            resized = _fit(doc, view, line, used[eid(i)]) or resized
+            ends = target(line)
+            if ends:
+                line.GeometryCurve = DB.Line.CreateBound(ends[0], ends[1])
+                resized = True
         else:
             orphans.append(i)
     if resized:
